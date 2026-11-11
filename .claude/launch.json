@@ -1,0 +1,22 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "cotizador-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "sitio-doneware",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "sitio-doneware/serve.mjs"
+      ],
+      "port": 4173
+    }
+  ]
+}

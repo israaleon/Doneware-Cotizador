@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" role="img" aria-label="Ilustración de soporte técnico empresarial">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f4a5c"/><stop offset="1" stop-color="#0a0f1f"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#19C3F7" stop-opacity=".55"/><stop offset="1" stop-color="#19C3F7" stop-opacity="0"/></radialGradient>
+    <linearGradient id="scr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16244f"/><stop offset="1" stop-color="#0a1130"/></linearGradient>
+    <linearGradient id="alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9eefb"/><stop offset="1" stop-color="#9eabc9"/></linearGradient>
+    <linearGradient id="or" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB15C"/><stop offset="1" stop-color="#FF7A1A"/></linearGradient>
+    <linearGradient id="cy" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#19C3F7"/><stop offset="1" stop-color="#2D68FA"/></linearGradient>
+  </defs>
+  <rect width="480" height="360" rx="28" fill="url(#bg)"/>
+  <circle cx="230" cy="180" r="210" fill="url(#glow)"/>
+  <!-- monitor -->
+  <rect x="86" y="54" width="262" height="178" rx="16" fill="url(#alu)"/>
+  <rect x="98" y="66" width="238" height="150" rx="9" fill="url(#scr)"/>
+  <rect x="170" y="232" width="94" height="26" fill="#aab6d3"/><rect x="132" y="256" width="170" height="14" rx="7" fill="url(#alu)"/>
+  <!-- pantalla: panel de estado -->
+  <g font-family="Segoe UI, Roboto, Arial, sans-serif" font-weight="700">
+    <circle cx="114" cy="84" r="4" fill="#ff5f57"/><circle cx="128" cy="84" r="4" fill="#febc2e"/><circle cx="142" cy="84" r="4" fill="#28c840"/>
+    <text x="114" y="118" font-size="12" fill="#8fe6ff">TICKET #2481 · RESUELTO</text>
+    <rect x="114" y="128" width="190" height="8" rx="4" fill="#2D68FA" opacity=".5"/><rect x="114" y="128" width="190" height="8" rx="4" fill="url(#cy)"><animate attributeName="width" values="20;190;190;20" keyTimes="0;.55;.9;1" dur="5s" repeatCount="indefinite"/></rect>
+    <rect x="114" y="148" width="104" height="8" rx="4" fill="#fff" opacity=".18"/><rect x="114" y="164" width="150" height="8" rx="4" fill="#fff" opacity=".12"/>
+    <rect x="114" y="182" width="64" height="22" rx="11" fill="#28c840"/><text x="146" y="197" font-size="11" text-anchor="middle" fill="#04210d">En línea</text>
+    <rect x="186" y="182" width="64" height="22" rx="11" fill="url(#or)"/><text x="218" y="197" font-size="11" text-anchor="middle" fill="#2b1200">24/7</text>
+  </g>
+  <!-- diadema de soporte -->
+  <g fill="none" stroke="url(#or)" stroke-width="12" stroke-linecap="round">
+    <path d="M360 136a62 62 0 0 1 124 0" transform="translate(-46 40)"/>
+  </g>
+  <rect x="304" y="164" width="26" height="54" rx="13" fill="url(#or)"/><rect x="418" y="164" width="26" height="54" rx="13" fill="url(#or)" transform="translate(-26 0)"/>
+  <path d="M418 218c0 24-20 34-48 34" fill="none" stroke="#c9d3ea" stroke-width="5" stroke-linecap="round" transform="translate(-26 0)"/>
+  <circle cx="344" cy="252" r="9" fill="#e9eefb" stroke="#8d9bbd" stroke-width="3"/>
+  <!-- globos de chat -->
+  <rect x="316" y="46" width="124" height="46" rx="16" fill="#fff"/><path d="M340 92l-6 14 18-14z" fill="#fff"/>
+  <g fill="#2D68FA"><circle cx="352" cy="69" r="6"/><circle cx="378" cy="69" r="6" opacity=".7"/><circle cx="404" cy="69" r="6" opacity=".45"/></g>
+  <!-- llave inglesa -->
+  <g transform="translate(110 306) rotate(-35)" fill="url(#alu)">
+    <rect x="-8" y="-6" width="104" height="14" rx="7"/><path d="M96-20a22 22 0 1 0 0 44l-8-18z"/>
+  </g>
+  <g fill="none" stroke="#19C3F7" stroke-width="3" opacity=".7"><path d="M360 300h40M360 316h70M360 332h24"/></g>
+</svg>

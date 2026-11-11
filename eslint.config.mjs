@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Sitio público de DoneWare (HTML estático, independiente de esta app)
+    "sitio-doneware/**",
   ]),
 ]);
 

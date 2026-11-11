@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" role="img" aria-label="Ilustración de cámaras de videovigilancia">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a2b5c"/><stop offset="1" stop-color="#0a0f1f"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#2D68FA" stop-opacity=".75"/><stop offset="1" stop-color="#2D68FA" stop-opacity="0"/></radialGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f7ff"/><stop offset="1" stop-color="#aab6d3"/></linearGradient>
+    <linearGradient id="dome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3350"/><stop offset="1" stop-color="#0c1020"/></linearGradient>
+    <radialGradient id="lens" cx=".38" cy=".35" r=".7"><stop offset="0" stop-color="#7fe4ff"/><stop offset=".35" stop-color="#2D68FA"/><stop offset="1" stop-color="#050816"/></radialGradient>
+    <linearGradient id="cy" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#19C3F7"/><stop offset="1" stop-color="#2D68FA"/></linearGradient>
+  </defs>
+  <rect width="480" height="360" rx="28" fill="url(#bg)"/>
+  <circle cx="190" cy="170" r="210" fill="url(#glow)"/>
+  <g stroke="#2D68FA" stroke-opacity=".18" stroke-width="1">
+    <path d="M0 300H480M0 250H480M0 200H480M80 0V360M160 0V360M240 0V360M320 0V360M400 0V360"/>
+  </g>
+  <!-- placa de techo + domo -->
+  <rect x="92" y="62" width="170" height="26" rx="13" fill="url(#body)"/>
+  <path d="M104 88a73 73 0 0 1 146 0z" fill="url(#body)"/>
+  <path d="M114 88a63 63 0 0 1 126 0z" fill="url(#dome)"/>
+  <circle cx="177" cy="86" r="34" fill="#070b18" stroke="#3b4a78" stroke-width="3"/>
+  <circle cx="177" cy="86" r="24" fill="url(#lens)"/>
+  <circle cx="168" cy="77" r="6" fill="#fff" fill-opacity=".85"/>
+  <circle cx="186" cy="96" r="2.5" fill="#fff" fill-opacity=".6"/>
+  <!-- cámara bala -->
+  <g transform="rotate(-14 330 190)">
+    <rect x="248" y="160" width="150" height="62" rx="26" fill="url(#body)"/>
+    <rect x="248" y="160" width="150" height="20" rx="10" fill="#fff" fill-opacity=".55"/>
+    <rect x="236" y="168" width="30" height="46" rx="12" fill="#0c1020"/>
+    <circle cx="251" cy="191" r="16" fill="url(#lens)" stroke="#3b4a78" stroke-width="3"/>
+    <circle cx="246" cy="185" r="4" fill="#fff" fill-opacity=".85"/>
+    <rect x="392" y="178" width="24" height="26" rx="8" fill="#c9d3ea"/>
+    <rect x="404" y="204" width="10" height="46" rx="5" fill="#8d9bbd"/>
+  </g>
+  <!-- visor de detección -->
+  <g fill="none" stroke="url(#cy)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M72 258v-28h28M208 230h28v28M72 318v28h28M236 318v28h-28" transform="translate(0 -10)"/>
+  </g>
+  <circle cx="154" cy="290" r="18" fill="#19C3F7" fill-opacity=".9"/>
+  <path d="M130 336c2-26 16-34 24-34s22 8 24 34z" fill="#19C3F7" fill-opacity=".9"/>
+  <g font-family="Segoe UI, Roboto, Arial, sans-serif" font-weight="700" font-size="13" fill="#fff">
+    <circle cx="98" cy="246" r="5" fill="#ff4d4d"><animate attributeName="opacity" values="1;.25;1" dur="1.6s" repeatCount="indefinite"/></circle>
+    <text x="110" y="251">REC · CAM 04</text>
+    <text x="320" y="334" fill="#8fe6ff" font-size="12">4K · IR 30 m</text>
+  </g>
+  <g fill="none" stroke="#19C3F7" stroke-linecap="round" stroke-width="4" opacity=".9">
+    <path d="M378 86a38 38 0 0 1 0 54" stroke-opacity=".9"/><path d="M394 72a60 60 0 0 1 0 82" stroke-opacity=".55"/><path d="M410 58a82 82 0 0 1 0 110" stroke-opacity=".28"/>
+  </g>
+</svg>
