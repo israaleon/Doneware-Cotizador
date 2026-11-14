@@ -239,6 +239,9 @@ window.DW_I18N = { en: {
   "Cuéntanos de tu proyecto (opcional)": "Tell us about your project (optional)",
   "Ej.: necesito 8 cámaras con grabación para una oficina…": "E.g.: I need 8 cameras with recording for an office…",
   "Acepto que DoneWare me contacte para dar seguimiento a mi solicitud.": "I agree that DoneWare may contact me to follow up on my request.",
+  "Acepto que DoneWare me contacte para dar seguimiento a mi solicitud y que trate mis datos conforme al": "I agree that DoneWare may contact me to follow up on my request and process my data in accordance with the",
+  "aviso de privacidad": "privacy notice",
+  "Derechos ARCO": "ARCO rights",
   "Enviar solicitud": "Send request",
 
   /* ----- formulario: textos que genera el script ----- */

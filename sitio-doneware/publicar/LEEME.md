@@ -5,7 +5,7 @@ El sitio es estático (HTML, CSS y JS). Primero se **construye** una carpeta lim
 ```
 node sitio-doneware/publicar/construir.mjs
 ```
-Crea `sitio-doneware/vercel/public/` con solo lo necesario (`index.html`, `css/`, `js/`, `assets/`, `robots.txt`, `sitemap.xml`) y **comprueba que no quede nada del panel de administración**. Si encuentra algo que no debe publicarse, se detiene con un error.
+Crea `sitio-doneware/vercel/public/` con solo lo necesario (`index.html`, `aviso-de-privacidad.html`, `arco.html`, `css/`, `js/`, `assets/`, `robots.txt`, `sitemap.xml`) y **comprueba que no quede nada del panel de administración**. Si encuentra algo que no debe publicarse, se detiene con un error.
 
 ## Vercel (producción)
 ```

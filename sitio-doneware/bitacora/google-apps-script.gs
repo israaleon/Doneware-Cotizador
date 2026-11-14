@@ -28,6 +28,7 @@ function doPost(e) {
     lock.waitLock(15000);
     var d = JSON.parse((e && e.postData && e.postData.contents) || "{}");
     if (d.web) return salida({ ok: true }); // trampa para bots
+    if (d.formulario === "arco") return guardarArco(d); // solicitudes de derechos ARCO (página arco.html)
 
     var obligatorios = ["nombre", "empresa", "telefono", "correo", "tipo", "servicio"]; // «mensaje» es opcional
     for (var i = 0; i < obligatorios.length; i++) {
@@ -54,6 +55,59 @@ function doPost(e) {
   } finally {
     try { lock.releaseLock(); } catch (x) {}
   }
+}
+
+// ---- Derechos ARCO: se guardan en otra hoja («ARCO») del mismo libro y avisan por correo ----
+var HOJA_ARCO = "ARCO";
+var ENCABEZADOS_ARCO = ["Folio", "Fecha", "Estatus", "Nombre", "Correo", "Teléfono", "Derecho", "Descripción", "Idioma", "Origen", "Fecha límite de respuesta (20 días hábiles)", "Notas de seguimiento"];
+
+function guardarArco(d) {
+  var obligatorios = ["nombre", "correo", "derecho", "descripcion"]; // el teléfono es opcional
+  for (var i = 0; i < obligatorios.length; i++) {
+    if (!String(d[obligatorios[i]] || "").trim()) return salida({ ok: false, error: "faltan campos" });
+  }
+  var ahora = new Date();
+  var hoja = obtenerHojaArco();
+  hoja.appendRow([
+    d.folio, ahora, "Nueva", d.nombre, d.correo, d.telefono, d.derecho, d.descripcion, d.idioma, d.origen,
+    sumarDiasHabiles(ahora, 20), ""
+  ].map(limpiar));
+  if (CORREO_AVISO) {
+    try {
+      MailApp.sendEmail(CORREO_AVISO, "Solicitud ARCO " + d.folio + " — " + d.derecho + " — " + limpiar(d.nombre),
+        "Derecho: " + d.derecho + "\nNombre: " + d.nombre + "\nCorreo: " + d.correo + "\nTeléfono: " + (d.telefono || "(no indicó)") +
+        "\nIdioma: " + (d.idioma || "es") + "\n\nDescripción:\n" + d.descripcion +
+        "\n\nPendiente: responder con el folio, pedir copia de identificación por correo y contestar antes de " +
+        Utilities.formatDate(sumarDiasHabiles(ahora, 20), Session.getScriptTimeZone(), "dd/MM/yyyy") + " (20 días hábiles)." +
+        "\n\nHoja: " + obtenerLibro().getUrl());
+    } catch (errCorreo) { /* el aviso es opcional: la solicitud ya quedó guardada */ }
+  }
+  return salida({ ok: true });
+}
+
+function obtenerHojaArco() {
+  var libro = obtenerLibro();
+  var hoja = libro.getSheetByName(HOJA_ARCO);
+  if (!hoja) {
+    hoja = libro.insertSheet(HOJA_ARCO);
+    hoja.appendRow(ENCABEZADOS_ARCO);
+    hoja.setFrozenRows(1);
+    hoja.getRange(1, 1, 1, ENCABEZADOS_ARCO.length).setFontWeight("bold").setBackground("#FFEBD6");
+    var regla = SpreadsheetApp.newDataValidation().requireValueInList(["Nueva", "Identidad solicitada", "En trámite", "Respondida", "Negada con motivo"], true).build();
+    hoja.getRange(2, 3, 2000, 1).setDataValidation(regla);
+    hoja.getRange(2, 2, 2000, 1).setNumberFormat("dd/mm/yyyy hh:mm");
+    hoja.getRange(2, 11, 2000, 1).setNumberFormat("dd/mm/yyyy");
+    hoja.setColumnWidths(1, ENCABEZADOS_ARCO.length, 150);
+    hoja.setColumnWidth(8, 360);
+  }
+  return hoja;
+}
+
+// Suma días hábiles (lunes a viernes). No considera días festivos oficiales: revísalos al responder.
+function sumarDiasHabiles(desde, dias) {
+  var f = new Date(desde.getTime()), n = 0;
+  while (n < dias) { f.setDate(f.getDate() + 1); var s = f.getDay(); if (s !== 0 && s !== 6) n++; }
+  return f;
 }
 
 function doGet() { return salida({ ok: true, servicio: "Bitácora DoneWare" }); }

@@ -32,3 +32,12 @@ y está excluido de git porque contiene datos personales.
 
 ## Al publicar el sitio
 Sube solo `index.html`, `css/`, `js/` y `assets/`. No subas `serve.mjs` ni la carpeta `bitacora/`.
+
+## Solicitudes de derechos ARCO (página `arco.html`)
+El formulario de `arco.html` envía al **mismo** `formEndpoint` con `formulario: "arco"`. El script las guarda en una hoja aparte llamada
+**«ARCO»** del mismo libro (se crea sola con la primera solicitud), calcula la fecha límite de respuesta (20 días hábiles, sin contar festivos)
+y manda un correo de aviso a `CORREO_AVISO`. En local se guardan en `bitacora/registros/arco.csv`.
+**Importante:** después de actualizar `google-apps-script.gs` en el editor de Apps Script hay que crear una **nueva versión** de la implementación
+(Implementar → Administrar implementaciones → editar → Nueva versión). Mientras el script publicado sea el anterior, las solicitudes ARCO NO se guardan
+(el navegador no puede detectarlo y el visitante vería «recibimos tu solicitud»).
+Las identificaciones oficiales NO se piden en el formulario: se solicitan por correo citando el folio.

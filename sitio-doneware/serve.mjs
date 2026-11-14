@@ -47,6 +47,7 @@ async function guardarSolicitud(req, res) {
   let d;
   try { d = JSON.parse(await readBody(req)); } catch { return json(res, 400, { ok: false, error: "datos no válidos" }); }
   if (d.web) return json(res, 200, { ok: true }); // trampa para bots: se ignora en silencio
+  if (d.formulario === "arco") return await guardarArco(d, res);
   const req_ = ["nombre", "empresa", "telefono", "correo", "tipo", "servicio"]; // «mensaje» lo exige el formulario; aquí es opcional por si se relaja
   if (req_.some((k) => !String(d[k] ?? "").trim())) return json(res, 400, { ok: false, error: "faltan campos obligatorios" });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(d.correo))) return json(res, 400, { ok: false, error: "correo no válido" });
@@ -56,6 +57,21 @@ async function guardarSolicitud(req, res) {
   const fila = [d.folio, d.fecha || new Date().toISOString(), "Nuevo", d.nombre, d.empresa, d.telefono, d.correo, d.tipo, d.servicio, d.mensaje, d.origen, ""];
   const texto = (existe ? "" : "﻿" + COLS.map(csvCell).join(",") + "\r\n") + fila.map((v) => csvCell(String(v ?? "").slice(0, 1500))).join(",") + "\r\n";
   await appendFile(LOG_FILE, texto, "utf8");
+  return json(res, 200, { ok: true });
+}
+
+/* Solicitudes de derechos ARCO (página arco.html) → bitacora/registros/arco.csv */
+const ARCO_FILE = join(LOG_DIR, "arco.csv");
+const ARCO_COLS = ["Folio", "Fecha", "Estatus", "Nombre", "Correo", "Teléfono", "Derecho", "Descripción", "Idioma", "Origen", "Notas de seguimiento"];
+async function guardarArco(d, res) {
+  const req_ = ["nombre", "correo", "derecho", "descripcion"];
+  if (req_.some((k) => !String(d[k] ?? "").trim())) return json(res, 400, { ok: false, error: "faltan campos obligatorios" });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(d.correo))) return json(res, 400, { ok: false, error: "correo no válido" });
+  await mkdir(LOG_DIR, { recursive: true });
+  let existe = true; try { await stat(ARCO_FILE); } catch { existe = false; }
+  const fila = [d.folio, d.fecha || new Date().toISOString(), "Nuevo", d.nombre, d.correo, d.telefono, d.derecho, d.descripcion, d.idioma, d.origen, ""];
+  const texto = (existe ? "" : "﻿" + ARCO_COLS.map(csvCell).join(",") + "\r\n") + fila.map((v) => csvCell(String(v ?? "").slice(0, 1500))).join(",") + "\r\n";
+  await appendFile(ARCO_FILE, texto, "utf8");
   return json(res, 200, { ok: true });
 }
 

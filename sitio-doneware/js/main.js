@@ -658,7 +658,6 @@
   });
 
   // pistas pequeñas
-  var privacy = $("[data-privacy]"); if (privacy) privacy.addEventListener("click", function (e) { e.preventDefault(); });
   var fab = $(".fab");
   if (fab && !reduce) setTimeout(function () { fab.classList.add("hint"); setTimeout(function () { fab.classList.remove("hint"); }, 3600); }, 6000);
 

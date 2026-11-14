@@ -2,7 +2,7 @@
 // Uso:  node sitio-doneware/publicar/construir.mjs
 //
 // Copia SOLO los archivos públicos del sitio a  sitio-doneware/vercel/public/  y deja fuera todo lo demás:
-//   ✔ index.html, css/, js/, assets/        (el sitio, con los textos e imágenes que guardaste en el panel)
+//   ✔ index.html, aviso-de-privacidad.html, arco.html, css/, js/, assets/   (el sitio, con los textos e imágenes que guardaste en el panel)
 //   ✘ admin/                                (panel de administración: solo existe en tu computadora)
 //   ✘ serve.mjs, bitacora/, publicar/, vercel/ (herramientas locales y datos personales)
 // Al final comprueba que en el resultado no quede ninguna referencia al panel.
@@ -22,7 +22,8 @@ await rm(SALIDA, { recursive: true, force: true });
 await mkdir(SALIDA, { recursive: true });
 
 // 2) lista blanca de lo que se publica
-await copyFile(join(RAIZ, "index.html"), join(SALIDA, "index.html"));
+const PAGINAS = ["index.html", "aviso-de-privacidad.html", "arco.html"];   // páginas públicas (las legales enlazan entre sí con .html)
+for (const pagina of PAGINAS) await copyFile(join(RAIZ, pagina), join(SALIDA, pagina));
 for (const carpeta of ["css", "js", "assets"]) {
   await cp(join(RAIZ, carpeta), join(SALIDA, carpeta), {
     recursive: true,
@@ -37,7 +38,7 @@ await copyFile(join(RAIZ, "publicar", "vercel.json"), join(RAIZ, "vercel", "verc
 const config = await readFile(join(RAIZ, "js", "config.js"), "utf8");
 const sitio = ((config.match(/site:\s*"([^"]+)"/) || [])[1] || "https://www.donewaresystems.com").replace(/\/$/, "");
 await writeFile(join(SALIDA, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${sitio}/sitemap.xml\n`);
-await writeFile(join(SALIDA, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${sitio}/</loc><changefreq>monthly</changefreq></url>\n</urlset>\n`);
+await writeFile(join(SALIDA, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${sitio}/</loc><changefreq>monthly</changefreq></url>\n  <url><loc>${sitio}/aviso-de-privacidad</loc><changefreq>yearly</changefreq></url>\n  <url><loc>${sitio}/arco</loc><changefreq>yearly</changefreq></url>\n</urlset>\n`);
 
 // 5) verificación: el panel no debe estar en la salida
 const archivos = [];

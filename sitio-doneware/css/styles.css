@@ -625,3 +625,65 @@ html[data-lang="en"] .lang-tip{ display:none; }
   .js .reveal, .js .msg, .js .typing{ opacity:1; transform:none; translate:none; }
   .mq-track{ animation:none; }
 }
+
+/* ---------- Páginas legales (aviso de privacidad y derechos ARCO) ---------- */
+.legal-page .en{ display:none; }
+html[data-lang="en"] .legal-page .es{ display:none; }
+html[data-lang="en"] .legal-page .en{ display:revert; }
+.legal-page .nav-tools{ margin-left:auto; }
+.legal-page .lg-back{ min-height:44px; }
+.legal-page .lg-back .ic{ transform:rotate(180deg); }
+.legal-page .lg-back:hover .ic{ transform:rotate(180deg) translateX(4px); }
+.legal-main{ padding:calc(var(--nav-h) + 56px) 0 72px; }
+.legal-wrap{ max-width:1080px; }
+.legal-head{ margin-bottom:34px; }
+.legal-head h1{ font-size:clamp(34px,5vw,52px); line-height:1.08; letter-spacing:-1.2px; color:var(--strong); margin-bottom:18px; }
+.legal-lead{ font-size:18px; color:var(--soft); max-width:720px; }
+.legal-note{ margin-top:10px; font-size:13px; color:var(--muted-2); font-style:italic; }
+.legal-meta{ display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; margin:0; padding:18px 20px; border-radius:var(--r-md); background:var(--surface); border:1px solid var(--line); }
+.legal-meta dt{ font-size:12px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted-2); margin-bottom:2px; }
+.legal-meta dd{ margin:0; color:var(--strong); font-weight:600; font-size:14.5px; overflow-wrap:anywhere; }
+.legal-meta a, .legal-body a{ color:var(--link); }
+.legal-toc{ margin-bottom:38px; padding:20px 24px; border-radius:var(--r-md); background:var(--surface); border:1px solid var(--line); }
+.legal-toc b{ display:block; margin-bottom:10px; color:var(--strong); }
+.legal-toc ol{ margin:0; padding:0; list-style:none; columns:2 260px; column-gap:28px; counter-reset:toc; }
+.legal-toc li{ counter-increment:toc; break-inside:avoid; padding:3px 0; }
+.legal-toc li a{ text-decoration:none; color:var(--soft); font-size:14.5px; }
+.legal-toc li a::before{ content:counter(toc) ". "; color:var(--muted-2); font-weight:700; }
+.legal-toc li a:hover{ color:var(--accent); }
+.legal-sec{ scroll-margin-top:96px; padding:26px 0; border-top:1px solid var(--line); }
+.legal-sec:first-child{ border-top:0; padding-top:0; }
+.legal-sec h2{ display:flex; align-items:center; gap:12px; font-size:clamp(21px,2.6vw,26px); letter-spacing:-.4px; color:var(--strong); margin-bottom:14px; }
+.legal-sec h2 .n{ display:inline-grid; place-items:center; flex:0 0 34px; width:34px; height:34px; border-radius:50%; background:var(--b-bg); color:var(--b-fg); font-size:15px; font-weight:800; letter-spacing:0; }
+.legal-sec p, .legal-sec li{ color:var(--text); font-size:15.5px; }
+.legal-sec p + p, .legal-sec ul + p, .legal-sec p + ul{ margin-top:12px; }
+.legal-sec ul{ list-style:disc; padding-left:22px; }
+.legal-sec ul li, .legal-sec ol li{ margin:5px 0; }
+.legal-sec b{ color:var(--strong); }
+.legal-rights{ list-style:none !important; padding-left:0 !important; display:grid; gap:10px; margin-bottom:6px; }
+.legal-rights li{ padding:12px 16px; border-radius:var(--r-sm); background:var(--surface); border:1px solid var(--line); margin:0 !important; }
+.legal-steps{ padding-left:22px; }
+.legal-cta{ display:flex; flex-wrap:wrap; gap:12px; padding-top:28px; border-top:1px solid var(--line); }
+.legal-grid{ display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:40px; align-items:start; }
+.legal-side{ position:sticky; top:calc(var(--nav-h) + 40px); }
+.legal-form{ padding:28px 26px 24px; }
+.legal-form .btn[disabled]{ opacity:.7; cursor:progress; }
+.legal-form .btn.loading{ position:relative; }
+.legal-foot{ padding:0; }
+.legal-foot .foot-bottom{ margin-top:0; border-top:0; padding:26px 0; }
+.legal-links a{ text-decoration:none; }
+.legal-links a:hover{ color:var(--strong); text-decoration:underline; }
+@media (max-width:900px){
+  .legal-grid{ grid-template-columns:1fr; }
+  .legal-side{ position:static; }
+  .legal-page .nav-logo{ width:150px; }
+  .legal-page .lg-back span{ display:none; }
+  .legal-page .lg-back{ width:44px; padding:0; }
+  .legal-main{ padding-top:calc(var(--nav-h) + 36px); }
+  .nav-in{ padding-left:16px; }
+}
+@media (max-width:600px){
+  .legal-page .lg-back{ display:none; }   /* el logotipo ya regresa al inicio */
+  .legal-page .nav-logo{ width:140px; }
+  .legal-page .nav-in{ gap:10px; padding-right:10px; }
+}
