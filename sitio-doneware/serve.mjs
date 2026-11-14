@@ -3,6 +3,8 @@
 //
 // POST /api/solicitud  recibe el formulario y agrega una fila a bitacora/registros/solicitudes.csv (ábrelo con Excel).
 // Esto es SOLO para trabajar en local. En el sitio publicado la bitácora es Google Sheets: ver bitacora/LEEME.md.
+//
+// PANEL DE ADMINISTRACIÓN (solo local): abre  http://localhost:4173/?admin  — ver admin/LEEME.md. Solo funciona desde esta computadora.
 import http from "node:http";
 import { readFile, mkdir, appendFile, stat } from "node:fs/promises";
 import { extname, join, normalize, dirname } from "node:path";
@@ -10,7 +12,10 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 4173;
-const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".ico": "image/x-icon", ".json": "application/json" };
+// el panel vive en admin/ (se carga solo si existe; esa carpeta no se publica)
+let admin = null;
+try { admin = await import("./admin/rutas.mjs"); } catch { /* sin panel */ }
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".json": "application/json" };
 
 /* ---------- Bitácora local ---------- */
 const LOG_DIR = join(root, "bitacora", "registros");
@@ -57,6 +62,7 @@ async function guardarSolicitud(req, res) {
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://x");
+    if (admin && await admin.rutaAdmin(req, res, url)) return;
     if (url.pathname === "/api/solicitud") {
       if (req.method !== "POST") { res.writeHead(405, { Allow: "POST" }).end(); return; }
       return await guardarSolicitud(req, res);
@@ -64,10 +70,12 @@ http.createServer(async (req, res) => {
     let p = decodeURIComponent(url.pathname);
     if (p.endsWith("/")) p += "index.html";
     // la bitácora y este servidor nunca se sirven como archivos del sitio
-    if (/^\/(bitacora|serve\.mjs)/i.test(p)) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("404"); return; }
+    if (/^\/(bitacora|serve\.mjs|admin|publicar|vercel|dist)/i.test(p)) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("404"); return; }
     const file = normalize(join(root, p));
     if (!file.startsWith(root)) { res.writeHead(403).end("403"); return; }
-    const buf = await readFile(file);
+    let buf = await readFile(file);
+    // con ?admin (y solo desde esta computadora) se le agrega el panel de administración a la página
+    if (admin && url.searchParams.has("admin") && admin.esLocal(req) && /(^|[\\/])index\.html$/.test(file)) buf = Buffer.from(admin.inyectarPanel(buf.toString("utf8")), "utf8");
     res.writeHead(200, { "Content-Type": types[extname(file)] || "application/octet-stream", "Cache-Control": "no-store" }).end(buf);
   } catch {
     if (!res.headersSent) res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("404");

@@ -42,3 +42,9 @@ next-env.d.ts
 
 # DoneWare: bitácora local de solicitudes (datos personales)
 /sitio-doneware/bitacora/registros/
+
+# DoneWare: panel de administración y publicación (datos locales / archivos generados)
+/sitio-doneware/admin/.acceso.json
+/sitio-doneware/admin/respaldos/
+/sitio-doneware/vercel/public/
+/sitio-doneware/vercel/.vercel/

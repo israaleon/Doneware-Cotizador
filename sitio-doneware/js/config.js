@@ -30,6 +30,14 @@ window.DONEWARE_CONFIG = {
   },
   proyectoPorDefecto: "Quiero más información y recibir una cotización.",
 
+  /* Mismas plantillas cuando el cliente usa la página en inglés (botón EN). */
+  plantillasWhatsAppEn: {
+    empresa:     "Hello DoneWare Systems, my name is {nombre}. I visited your website and I am interested in {servicio} for my company. {proyecto} My details are: {empresa}, {telefono} and {correo}.",
+    gobierno:    "Hello DoneWare Systems, my name is {nombre}. I visited your website and I am interested in {servicio} for my agency or institution. {proyecto} My details are: {empresa}, {telefono} and {correo}.",
+    residencial: "Hello DoneWare Systems, my name is {nombre}. I visited your website and I am interested in {servicio}. {proyecto} My details are: {empresa}, {telefono} and {correo}."
+  },
+  proyectoPorDefectoEn: "I would like more information and a quote.",
+
   /* Sitio */
   site: "https://www.donewaresystems.com"
 };

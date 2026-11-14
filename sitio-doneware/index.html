@@ -2,7 +2,9 @@
 <html lang="es-MX">
 <head>
 <meta charset="utf-8">
-<script>document.documentElement.classList.add("js")</script>
+<script>(function(){var d=document.documentElement,t=null,l=null;d.classList.add("js");try{t=localStorage.getItem("dw_theme");l=localStorage.getItem("dw_lang")}catch(e){}
+if(t!=="light"&&t!=="dark")t=(window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark";
+d.setAttribute("data-theme",t);d.setAttribute("data-lang",l==="en"?"en":"es");if(l==="en")d.lang="en"})()</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DoneWare Systems | Soluciones integrales en tecnología</title>
 <meta name="description" content="CCTV, control de accesos, soporte técnico empresarial y diseño de sitios y aplicaciones para empresas privadas, dependencias federales y hogares. Cotiza por WhatsApp.">
@@ -12,7 +14,7 @@
 <link rel="icon" type="image/png" href="assets/logo/doneware-icono.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fredoka:wght@700&display=swap">
 <link rel="stylesheet" href="css/styles.css">
 <meta property="og:title" content="DoneWare Systems | Soluciones integrales en tecnología">
 <meta property="og:description" content="CCTV, accesos, soporte técnico y desarrollo web para empresas, gobierno y hogares.">
@@ -52,6 +54,9 @@
     <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/></symbol>
     <symbol id="i-fb" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M13.6 21.5v-8h2.7l.5-3.2h-3.2V8.3c0-.9.4-1.7 1.8-1.7h1.5V3.8c-.3 0-1.3-.2-2.4-.2-2.5 0-4.1 1.5-4.1 4.2v2.5H7.7v3.2h2.7v8z"/></symbol>
     <symbol id="i-ig" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.3 6.8h.01" stroke-width="2.6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m-6.5 6.5L12 5l6.5 6.5"/></symbol>
     <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.08-.3-.15-1.26-.46-2.4-1.48a9 9 0 0 1-1.65-2.06c-.17-.3-.02-.46.13-.6.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.08-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.47 1.07 2.88 1.21 3.08.15.2 2.1 3.2 5.08 4.49.7.3 1.26.49 1.7.63.72.23 1.36.2 1.87.12.57-.09 1.76-.72 2-1.42.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35M12.05 21.78h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.89-9.88 2.64 0 5.12 1.03 6.99 2.9a9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.88 9.88M20.46 3.49A11.8 11.8 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.9 11.9 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.9-11.9 0-3.18-1.24-6.17-3.5-8.41"/></symbol>
   </defs>
 </svg>
@@ -62,30 +67,42 @@
 <!-- ============ NAVEGACIÓN ============ -->
 <header class="nav" id="nav">
   <div class="nav-in">
-    <a class="nav-logo" href="#inicio" aria-label="DoneWare Systems, inicio" data-jelly>
-      <picture><source media="(prefers-color-scheme: light)" srcset="assets/logo/doneware-logo-plano.png"><img src="assets/logo/doneware-logo-contorno.png" alt="DoneWare" width="1872" height="459"></picture>
+    <a class="nav-logo dwlogo" href="#inicio" aria-label="DoneWare Systems, inicio">
+      <span class="dwlogo-box"><img class="lg-dark dwlogo-img" src="assets/logo/doneware-logo-contorno.png" alt="DoneWare" width="1872" height="459"><img class="lg-light dwlogo-img" src="assets/logo/doneware-logo-plano.png" alt="DoneWare" width="1702" height="413"></span>
     </a>
 
     <nav class="nav-links" id="navLinks" aria-label="Principal">
+      <i class="nl-glass" aria-hidden="true"><b></b></i>
       <a href="#inicio" class="nl" data-sec="inicio">Inicio</a>
       <a href="#servicios" class="nl" data-sec="servicios">Servicios</a>
       <a href="#portafolio" class="nl" data-sec="portafolio">Portafolio</a>
       <a href="#resenas" class="nl" data-sec="resenas">Reseñas</a>
       <a href="#nosotros" class="nl" data-sec="nosotros">Quiénes somos</a>
       <a href="#contacto" class="nl" data-sec="contacto">Contacto</a>
+      <div class="nav-prefs-m">
+        <button class="icon-btn sound-btn in-menu" type="button" data-i18n-skip aria-pressed="true" aria-label="Sonidos activados. Pulsa para silenciar" title="Sonidos"><svg class="ic on" aria-hidden="true"><use href="#i-vol"/></svg><svg class="ic off" aria-hidden="true"><use href="#i-mute"/></svg></button>
+        <button class="icon-btn theme-btn in-menu" type="button" data-i18n-skip aria-label="Cambiar a modo claro" title="Cambiar a modo claro"><svg class="ic sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="ic moon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+      </div>
       <a class="btn btn-grad nav-cta-m" href="#contacto" data-quote>
         <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg> Cotizar
       </a>
     </nav>
 
     <div class="nav-tools">
-      <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true" aria-label="Sonidos activados. Pulsa para silenciar" title="Sonidos">
-        <svg class="ic on" aria-hidden="true"><use href="#i-vol"/></svg><svg class="ic off" aria-hidden="true"><use href="#i-mute"/></svg>
-      </button>
+      <button class="icon-btn sound-btn in-bar" type="button" data-i18n-skip aria-pressed="true" aria-label="Sonidos activados. Pulsa para silenciar" title="Sonidos"><svg class="ic on" aria-hidden="true"><use href="#i-vol"/></svg><svg class="ic off" aria-hidden="true"><use href="#i-mute"/></svg></button>
+      <div class="lang-wrap">
+        <div class="lang" role="group" aria-label="Idioma / Language" data-i18n-skip>
+          <i class="lang-pill" aria-hidden="true"></i>
+          <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Español" title="Español">ES</button>
+          <button type="button" data-lang="en" lang="en" aria-pressed="false" aria-label="English" title="English" aria-describedby="langTip">EN</button>
+        </div>
+        <span class="lang-tip" id="langTip" role="tooltip" lang="en" data-i18n-skip>This site is also available in English — press <b>EN</b></span>
+      </div>
+      <button class="icon-btn theme-btn in-bar" type="button" data-i18n-skip aria-label="Cambiar a modo claro" title="Cambiar a modo claro"><svg class="ic sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="ic moon" aria-hidden="true"><use href="#i-moon"/></svg></button>
       <a class="btn btn-grad nav-cta" href="#contacto" data-quote>
         <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg> Cotizar
       </a>
-      <button class="icon-btn burger" id="burger" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Abrir menú">
+      <button class="icon-btn burger" id="burger" type="button" data-i18n-skip aria-expanded="false" aria-controls="navLinks" aria-label="Abrir menú">
         <svg class="ic o-menu" aria-hidden="true"><use href="#i-menu"/></svg><svg class="ic o-close" aria-hidden="true"><use href="#i-close"/></svg>
       </button>
     </div>
@@ -104,7 +121,7 @@
   <div class="wrap hero-grid">
     <div class="hero-copy">
       <span class="chip reveal"><i class="dot"></i> Estamos en Línea, siempre que nos necesites</span>
-      <h1 class="reveal" style="--d:.08s">Soluciones <span class="grad">integrales</span> en tecnología que sí funcionan.</h1>
+      <h1 data-en='Integral <span class="grad">technology</span> solutions that actually work.' class="reveal" style="--d:.08s">Soluciones <span class="grad">integrales</span> en tecnología que sí funcionan.</h1>
       <p class="lead reveal" style="--d:.16s">Videovigilancia, control de accesos, soporte técnico y desarrollo de sitios y aplicaciones. Un solo equipo para proyectar, instalar y mantener tu tecnología.</p>
       <div class="hero-cta reveal" style="--d:.24s">
         <a class="btn btn-grad btn-lg" href="#contacto" data-quote>
@@ -146,7 +163,7 @@
   <div class="wrap">
     <header class="sec-head reveal">
       <span class="eyebrow">Lo que hacemos</span>
-      <h2>Cuatro soluciones, <span class="grad">un solo aliado</span></h2>
+      <h2 data-en='Four solutions, <span class="grad">one trusted partner</span>'>Cuatro soluciones, <span class="grad">un solo aliado</span></h2>
       <p>Desde proteger tus instalaciones hasta poner tu negocio en internet. Elige una línea y pídenos una propuesta.</p>
     </header>
 
@@ -207,6 +224,8 @@
         </div>
       </article>
     </div>
+
+    <p class="why-one reveal">¿Por qué elegir solo una? <a href="#contacto" data-quote>Arma tu proyecto personalizado <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
   </div>
 </section>
 
@@ -226,7 +245,7 @@
     </div>
 
     <div class="panel" id="panel-empresarial" role="tabpanel" aria-labelledby="tab-empresarial">
-      <p class="panel-intro">Soluciones para <b>empresas privadas</b> y <b>dependencias de gobierno federal</b>: proyecto, instalación, documentación y soporte posterior.</p>
+      <p data-en='Solutions for <b>private companies</b> and <b>federal government agencies</b>: project, installation, documentation and follow-up support.' class="panel-intro">Soluciones para <b>empresas privadas</b> y <b>dependencias de gobierno federal</b>: proyecto, instalación, documentación y soporte posterior.</p>
       <div class="svc-grid">
         <article class="svc"><span class="svc-ic"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><h3>CCTV multi-sede</h3><p>Cámaras IP, NVR/servidor, analítica básica y monitoreo centralizado de una o varias instalaciones.</p></article>
         <article class="svc"><span class="svc-ic o"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></span><h3>Control de acceso y asistencia</h3><p>Biométricos, tarjetas y torniquetes con bitácora e integración a nómina o recursos humanos.</p></article>
@@ -259,7 +278,7 @@
     <div class="promo on-dark reveal zoom">
       <div class="promo-copy">
         <span class="eyebrow o">Cotización sin compromiso</span>
-        <h2>Cuéntanos tu proyecto y te enviamos una <span class="grad">propuesta</span>.</h2>
+        <h2 data-en='Tell us about your project and we will send you a <span class="grad">proposal</span>.'>Cuéntanos tu proyecto y te enviamos una <span class="grad">propuesta</span>.</h2>
         <p>Escríbenos por WhatsApp con lo que necesitas —cámaras, accesos, soporte o un sitio— y te respondemos con una cotización o propuesta de proyecto.</p>
         <a class="btn btn-wa btn-lg pulse" href="#contacto" data-quote><svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg> Cotizar por WhatsApp</a>
       </div>
@@ -283,7 +302,7 @@
   <div class="wrap">
     <header class="sec-head reveal">
       <span class="eyebrow">Portafolio</span>
-      <h2>Proyectos que <span class="grad">hablan por nosotros</span></h2>
+      <h2 data-en='Projects that <span class="grad">speak for us</span>'>Proyectos que <span class="grad">hablan por nosotros</span></h2>
       <p>Una muestra del tipo de trabajo que realizamos.</p>
     </header>
 
@@ -297,27 +316,27 @@
 
     <div class="port-grid" id="portGrid">
       <button class="pcard reveal" data-cat="cctv" data-i="0" type="button">
-        <img src="assets/img/port-cctv-corp.svg" alt="Muro de monitores de videovigilancia" loading="lazy" width="480" height="320">
+        <img src="assets/img/port-cctv-corp.svg" alt="Videovigilancia para planta industrial" loading="lazy" width="480" height="320">
         <span class="p-over"><span class="p-tag">CCTV · Empresarial</span><b>Videovigilancia para planta industrial</b><span class="p-more">Ver caso <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span></span>
       </button>
       <button class="pcard reveal" data-cat="accesos" data-i="1" type="button" style="--d:.06s">
-        <img src="assets/img/port-accesos.svg" alt="Lector biométrico de acceso" loading="lazy" width="480" height="320">
+        <img src="assets/img/port-accesos.svg" alt="Control de acceso en oficinas públicas" loading="lazy" width="480" height="320">
         <span class="p-over"><span class="p-tag">Accesos · Gobierno</span><b>Control de acceso en oficinas públicas</b><span class="p-more">Ver caso <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span></span>
       </button>
       <button class="pcard reveal" data-cat="soporte" data-i="2" type="button" style="--d:.12s">
-        <img src="assets/img/port-soporte.svg" alt="Red y soporte técnico" loading="lazy" width="480" height="320">
+        <img src="assets/img/port-soporte.svg" alt="Póliza de soporte y red para corporativo" loading="lazy" width="480" height="320">
         <span class="p-over"><span class="p-tag">Soporte · Empresarial</span><b>Póliza de soporte y red para corporativo</b><span class="p-more">Ver caso <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span></span>
       </button>
       <button class="pcard reveal" data-cat="web" data-i="3" type="button">
-        <img src="assets/img/port-sitio.svg" alt="Sitio web corporativo" loading="lazy" width="480" height="320">
+        <img src="assets/img/port-sitio.svg" alt="Sitio corporativo con cotizador en línea" loading="lazy" width="480" height="320">
         <span class="p-over"><span class="p-tag">Sitio web</span><b>Sitio corporativo con cotizador en línea</b><span class="p-more">Ver caso <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span></span>
       </button>
       <button class="pcard reveal" data-cat="web" data-i="4" type="button" style="--d:.06s">
-        <img src="assets/img/port-app.svg" alt="Aplicación móvil a la medida" loading="lazy" width="480" height="320">
+        <img src="assets/img/port-app.svg" alt="App para seguimiento de servicios" loading="lazy" width="480" height="320">
         <span class="p-over"><span class="p-tag">Aplicación móvil</span><b>App para seguimiento de servicios</b><span class="p-more">Ver caso <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span></span>
       </button>
       <button class="pcard reveal" data-cat="cctv" data-i="5" type="button" style="--d:.12s">
-        <img src="assets/img/port-cctv-res.svg" alt="Cámaras para el hogar" loading="lazy" width="480" height="320">
+        <img src="assets/img/port-cctv-res.svg" alt="Cámaras y alarma para casa habitación" loading="lazy" width="480" height="320">
         <span class="p-over"><span class="p-tag">CCTV · Residencial</span><b>Cámaras y alarma para casa habitación</b><span class="p-more">Ver caso <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span></span>
       </button>
     </div>
@@ -330,7 +349,7 @@
   <div class="wrap">
     <header class="sec-head reveal">
       <span class="eyebrow">Reseñas</span>
-      <h2>Lo que dicen nuestros <span class="grad">clientes</span></h2>
+      <h2 data-en='What our <span class="grad">clients</span> say'>Lo que dicen nuestros <span class="grad">clientes</span></h2>
       <p>Confianza que se construye proyecto tras proyecto.</p>
     </header>
 
@@ -370,9 +389,9 @@
     <div class="about-copy">
       <header class="sec-head left reveal">
         <span class="eyebrow">Quiénes somos</span>
-        <h2>Tecnología con <span class="grad">compromiso</span> y trato directo</h2>
+        <h2 data-en='Technology with <span class="grad">commitment</span> and a personal touch'>Tecnología con <span class="grad">compromiso</span> y trato directo</h2>
       </header>
-      <p class="reveal" style="--d:.06s">En <b>DoneWare Systems</b> brindamos soluciones integrales en tecnología para empresas privadas, dependencias federales y hogares. Nos encargamos de todo el ciclo: entender tu necesidad, proyectar, instalar y dar soporte para que tu tecnología simplemente funcione.</p>
+      <p data-en='At <b>DoneWare Systems</b> we provide integral technology solutions for private companies, federal agencies and homes. We take care of the entire cycle: understanding your need, planning, installing and providing support so your technology simply works.' class="reveal" style="--d:.06s">En <b>DoneWare Systems</b> brindamos soluciones integrales en tecnología para empresas privadas, dependencias federales y hogares. Nos encargamos de todo el ciclo: entender tu necesidad, proyectar, instalar y dar soporte para que tu tecnología simplemente funcione.</p>
       <p class="reveal" style="--d:.12s">Trabajamos con equipos de calidad, documentamos cada proyecto y mantenemos una comunicación clara antes, durante y después de la entrega.</p>
 
       <ul class="values">
@@ -403,11 +422,11 @@
     <div class="contact-info">
       <header class="sec-head left reveal">
         <span class="eyebrow o">Contacto</span>
-        <h2>Platiquemos de tu <span class="grad">proyecto</span></h2>
+        <h2 data-en='Let us talk about your <span class="grad">project</span>'>Platiquemos de tu <span class="grad">proyecto</span></h2>
         <p>Déjanos tus datos y te contactamos para entender tu necesidad y preparar tu cotización. También puedes escribirnos directo.</p>
       </header>
       <ul class="c-list reveal" style="--d:.08s">
-        <li><span class="c-ic wa"><svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg></span><div><b>WhatsApp</b><a data-wa="Hola DoneWare, quiero información." href="https://wa.me/5214381628403?text=Hola%20DoneWare%2C%20quiero%20informaci%C3%B3n." target="_blank" rel="noopener">Escríbenos ahora</a></div></li>
+        <li><span class="c-ic wa"><svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg></span><div><b>WhatsApp</b><a href="#contacto" data-quote>Escríbenos ahora</a></div></li>
         <li><span class="c-ic"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg></span><div><b>Correo</b><a id="mailLink" href="mailto:donewarecontacto@gmail.com">donewarecontacto@gmail.com</a></div></li>
         <li><span class="c-ic o"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span><div><b>Horario de atención</b><span>Lunes a viernes, 9:00 a 18:00 h</span></div></li>
         <li><span class="c-ic c"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg></span><div><b>Cobertura</b><span>Atendemos empresas y dependencias; consúltanos tu zona.</span></div></li>
@@ -417,7 +436,7 @@
         <ul class="social">
           <li><a class="soc fb" href="https://www.facebook.com/DoneWareSystems" target="_blank" rel="noopener noreferrer" aria-label="Facebook de DoneWare Systems" title="Facebook"><svg class="ic" aria-hidden="true"><use href="#i-fb"/></svg></a></li>
           <li><a class="soc ig" href="https://www.instagram.com/donewaresystems/" target="_blank" rel="noopener noreferrer" aria-label="Instagram de DoneWare Systems" title="Instagram"><svg class="ic" aria-hidden="true"><use href="#i-ig"/></svg></a></li>
-          <li><a class="soc wa" href="https://wa.me/5214381628403" target="_blank" rel="noopener noreferrer" aria-label="Envía un mensaje a DoneWare Systems por WhatsApp" title="Envía un mensaje a DoneWare Systems por WhatsApp"><svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg></a></li>
+          <li><a class="soc wa" href="#contacto" data-quote aria-label="Ir al formulario de contacto" title="Ir al formulario de contacto"><svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg></a></li>
         </ul>
       </div>
     </div>
@@ -427,7 +446,7 @@
       <p class="form-note">Todos los campos son obligatorios, excepto «Cuéntanos de tu proyecto».</p>
       <div class="f-row">
         <label class="fld"><span>Nombre completo</span><input name="nombre" type="text" autocomplete="name" required maxlength="120"><small class="err" aria-live="polite"></small></label>
-        <label class="fld"><span>Empresa o institución</span><input name="empresa" id="fEmpresa" type="text" autocomplete="organization" required maxlength="120" placeholder="Nombre de tu empresa, dependencia o «Particular»"><small class="err" aria-live="polite"></small></label>
+        <label class="fld"><span>Empresa o institución</span><input name="empresa" id="fEmpresa" data-i18n-skip type="text" autocomplete="organization" required maxlength="120" placeholder="Nombre de tu empresa, dependencia o «Particular»"><small class="err" aria-live="polite"></small></label>
       </div>
       <div class="f-row">
         <label class="fld"><span>Teléfono / WhatsApp</span><input name="telefono" type="tel" autocomplete="tel" inputmode="tel" required maxlength="25"><small class="err" aria-live="polite"></small></label>
@@ -437,7 +456,7 @@
         <label class="fld"><span>Tipo de cliente</span>
           <select name="tipo" id="fTipo" required><option value="">Selecciona…</option><option value="empresa">Empresa privada</option><option value="gobierno">Gobierno federal</option><option value="residencial">Residencial / hogar</option></select><small class="err" aria-live="polite"></small></label>
         <label class="fld"><span>Servicio de interés</span>
-          <select name="servicio" id="fServicio" required disabled><option value="">Primero elige el tipo de cliente</option></select><small class="err" aria-live="polite"></small></label>
+          <select name="servicio" id="fServicio" data-i18n-skip required disabled><option value="">Primero elige el tipo de cliente</option></select><small class="err" aria-live="polite"></small></label>
       </div>
       <label class="fld"><span>Cuéntanos de tu proyecto (opcional)</span><textarea name="mensaje" rows="4" maxlength="1200" placeholder="Ej.: necesito 8 cámaras con grabación para una oficina…"></textarea><small class="err" aria-live="polite"></small></label>
       <div class="hp" aria-hidden="true"><label>No llenar <input name="web" type="text" tabindex="-1" autocomplete="off"></label></div>
@@ -453,13 +472,13 @@
 <footer class="foot">
   <div class="wrap foot-grid">
     <div class="foot-brand">
-      <a href="#inicio" class="foot-logo" data-jelly aria-label="DoneWare, inicio"><picture><source media="(prefers-color-scheme: light)" srcset="assets/logo/doneware-logo-plano.png"><img src="assets/logo/doneware-logo-contorno.png" alt="DoneWare" width="1872" height="459" loading="lazy"></picture></a>
+      <a href="#inicio" class="foot-logo" data-jelly aria-label="DoneWare, inicio"><img class="lg-dark" src="assets/logo/doneware-logo-contorno.png" alt="DoneWare" width="1872" height="459" loading="lazy"><img class="lg-light" src="assets/logo/doneware-logo-plano.png" alt="DoneWare" width="1702" height="413" loading="lazy"></a>
       <p>Soluciones integrales en tecnología para empresas privadas, gobierno federal y hogares.</p>
       <p class="site">www.donewaresystems.com</p>
       <ul class="social" aria-label="Redes sociales">
         <li><a class="soc fb" href="https://www.facebook.com/DoneWareSystems" target="_blank" rel="noopener noreferrer" aria-label="Facebook de DoneWare Systems" title="Facebook"><svg class="ic" aria-hidden="true"><use href="#i-fb"/></svg></a></li>
         <li><a class="soc ig" href="https://www.instagram.com/donewaresystems/" target="_blank" rel="noopener noreferrer" aria-label="Instagram de DoneWare Systems" title="Instagram"><svg class="ic" aria-hidden="true"><use href="#i-ig"/></svg></a></li>
-        <li><a class="soc wa" href="https://wa.me/5214381628403" target="_blank" rel="noopener noreferrer" aria-label="Envía un mensaje a DoneWare Systems por WhatsApp" title="Envía un mensaje a DoneWare Systems por WhatsApp"><svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg></a></li>
+        <li><a class="soc wa" href="#contacto" data-quote aria-label="Ir al formulario de contacto" title="Ir al formulario de contacto"><svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg></a></li>
       </ul>
     </div>
     <nav aria-label="Soluciones"><b>Soluciones</b>
@@ -469,14 +488,17 @@
       <a href="#servicios">Servicios</a><a href="#portafolio">Portafolio</a><a href="#resenas">Reseñas</a><a href="#nosotros">Quiénes somos</a><a href="#contacto">Contacto</a>
     </nav>
     <div class="foot-cta"><b>¿Listo para cotizar?</b>
-      <a class="btn btn-wa" data-wa="Hola DoneWare, quiero una cotización." href="https://wa.me/5214381628403?text=Hola%20DoneWare%2C%20quiero%20una%20cotizaci%C3%B3n." target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg> WhatsApp</a>
+      <a class="btn btn-wa" href="#contacto" data-quote><svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg> WhatsApp</a>
     </div>
   </div>
   <div class="wrap foot-bottom"><span>© 2026 DoneWare Systems. Todos los derechos reservados.</span><a href="#" data-privacy>Aviso de privacidad</a></div>
 </footer>
 
-<!-- Botón flotante de WhatsApp -->
-<a class="fab" data-wa="Hola DoneWare, quiero una cotización." href="https://wa.me/5214381628403?text=Hola%20DoneWare%2C%20quiero%20una%20cotizaci%C3%B3n." target="_blank" rel="noopener" aria-label="Cotizar por WhatsApp">
+<!-- Volver arriba: aparece cuando se llega al final de la página -->
+<button class="to-top" id="toTop" type="button" aria-label="Volver arriba" title="Volver arriba"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button>
+
+<!-- Botón flotante (lleva al formulario) -->
+<a class="fab" href="#contacto" data-quote aria-label="Ir al formulario de cotización">
   <svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg><span class="fab-tip">¿Cotizamos?</span>
 </a>
 
@@ -499,6 +521,8 @@
 </dialog>
 
 <script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/contenido.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

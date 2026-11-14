@@ -1,0 +1,70 @@
+/* admin/admin.css — estilo del panel de administración (solo local). Autocontenido: no usa las variables del sitio. */
+#dwAdmin, #dwAdmin *{ box-sizing:border-box; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; letter-spacing:0; }
+#dwAdmin{ color-scheme:light; position:fixed; inset:0; z-index:2147483000; pointer-events:none; font-size:14px; line-height:1.45; color:#1b2330; }
+#dwAdmin > *{ pointer-events:auto; }
+.dwa-fab{ position:fixed; left:16px; bottom:16px; padding:10px 16px; border:0; border-radius:999px; background:#0E1116; color:#fff; font-weight:700; font-size:13px; cursor:pointer; box-shadow:0 8px 24px rgba(0,0,0,.35); border:2px solid #FF7A1A; }
+.dwa-fab:hover{ background:#FF7A1A; }
+.dwa-panel{ position:fixed; top:0; right:0; bottom:0; width:min(460px,100vw); display:none; flex-direction:column; background:#fff; border-left:1px solid #d7dde8; box-shadow:-18px 0 50px rgba(14,17,22,.28); }
+.dwa-panel.open{ display:flex; }
+.dwa-head{ display:flex; align-items:center; gap:10px; padding:12px 14px; background:#0E1116; color:#fff; }
+.dwa-head b{ font-size:15px; }
+.dwa-sp{ flex:1; }
+.dwa-x{ width:32px; height:32px; border:0; border-radius:50%; background:rgba(255,255,255,.14); color:#fff; font-size:20px; line-height:1; cursor:pointer; }
+.dwa-x:hover{ background:#FF7A1A; }
+.dwa-state{ font-size:12px; color:#7be4a6; font-weight:600; }
+.dwa-state.dirty{ color:#ffc46b; }
+.dwa-tabs{ display:flex; gap:4px; padding:8px 10px 0; background:#f1f4f9; border-bottom:1px solid #d7dde8; }
+.dwa-tabs button{ padding:8px 14px; border:0; border-radius:8px 8px 0 0; background:transparent; color:#4a5568; font-weight:600; cursor:pointer; }
+.dwa-tabs button.on{ background:#fff; color:#1F54D9; box-shadow:inset 0 -2px 0 #2D68FA; }
+.dwa-bar{ display:flex; gap:8px; align-items:center; padding:10px 12px; border-bottom:1px solid #e4e9f1; background:#fff; }
+.dwa-btn{ padding:8px 14px; border-radius:8px; border:1px solid #c5cedd; background:#fff; color:#1b2330; font-weight:600; font-size:13px; cursor:pointer; }
+.dwa-btn:hover{ border-color:#2D68FA; color:#1F54D9; }
+.dwa-btn.pri{ background:#2D68FA; border-color:#2D68FA; color:#fff; }
+.dwa-btn.pri:hover{ background:#1F54D9; color:#fff; }
+.dwa-btn.ghost{ border-color:transparent; color:#5a6578; }
+.dwa-body{ flex:1; overflow:auto; padding:12px; background:#f7f9fc; }
+.dwa-pad{ padding:18px; display:flex; flex-direction:column; gap:12px; }
+.dwa-pad input{ padding:10px 12px; border:1px solid #c5cedd; border-radius:8px; font-size:14px; }
+.dwa-msg{ color:#c62828; margin:0; min-height:1em; }
+.dwa-hint{ margin:6px 0 10px; font-size:12.5px; color:#5a6578; }
+.dwa-tools{ display:flex; flex-wrap:wrap; gap:8px; }
+.dwa-tools input, .dwa-tools select{ flex:1 1 140px; min-width:0; padding:8px 10px; border:1px solid #c5cedd; border-radius:8px; font-size:13px; background:#fff; }
+.dwa-list{ display:flex; flex-direction:column; gap:10px; }
+.dwa-row{ padding:10px; background:#fff; border:1px solid #dde3ee; border-radius:10px; content-visibility:auto; contain-intrinsic-size:auto 150px; }
+.dwa-row.mod{ border-color:#2D68FA; box-shadow:inset 3px 0 0 #2D68FA; }
+.dwa-row.flash{ animation:dwaFlash 1.4s; }
+@keyframes dwaFlash{ 0%,60%{ box-shadow:0 0 0 3px #FF7A1A; } 100%{ box-shadow:0 0 0 0 transparent; } }
+.dwa-k{ display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; font-size:11.5px; color:#7a8597; text-transform:uppercase; letter-spacing:.4px; }
+.dwa-undo{ border:0; background:none; color:#7a8597; font-size:16px; cursor:pointer; }
+.dwa-undo:hover{ color:#2D68FA; }
+.dwa-row label{ display:flex; gap:8px; align-items:flex-start; margin-top:6px; }
+.dwa-row label small{ flex:0 0 22px; padding-top:8px; font-weight:700; color:#7a8597; }
+.dwa-row textarea{ flex:1; min-width:0; resize:none; overflow:auto; padding:7px 9px; border:1px solid #c5cedd; border-radius:7px; font:inherit; font-size:13.5px; background:#fff; color:#1b2330; }
+.dwa-row textarea:focus{ outline:2px solid #2D68FA; border-color:transparent; }
+.dwa-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+.dwa-img{ margin:0; background:#fff; border:1px solid #dde3ee; border-radius:10px; overflow:hidden; }
+.dwa-img.mod{ border-color:#2D68FA; }
+.dwa-th{ aspect-ratio:4/3; background:repeating-conic-gradient(#e9edf4 0 25%, #f6f8fb 0 50%) 0 0/16px 16px; display:grid; place-items:center; }
+.dwa-th img{ max-width:100%; max-height:100%; object-fit:contain; }
+.dwa-img figcaption{ padding:8px; }
+.dwa-img code{ display:block; font-size:11px; color:#5a6578; word-break:break-all; margin-bottom:6px; }
+.dwa-acts{ display:flex; gap:6px; flex-wrap:wrap; }
+.dwa-acts .dwa-btn{ padding:5px 10px; font-size:12px; }
+.dwa-help h4{ margin:14px 0 4px; font-size:14px; }
+.dwa-help p{ margin:0 0 6px; }
+.dwa-help code{ padding:2px 6px; border-radius:5px; background:#eaeff7; font-size:12px; word-break:break-all; }
+.dwa-toast{ position:fixed; left:50%; bottom:22px; transform:translateX(-50%); max-width:min(92vw,520px); padding:10px 16px; border-radius:10px; background:#0E1116; color:#fff; font-weight:600; box-shadow:0 10px 30px rgba(0,0,0,.35); transition:opacity .4s; }
+.dwa-toast.bad{ background:#b3261e; }
+.dwa-toast.out{ opacity:0; }
+/* resaltado de lo que se está editando en la página */
+.dwa-hl{ outline:3px solid #FF7A1A !important; outline-offset:3px !important; border-radius:6px; }
+body.dwa-pick, body.dwa-pick *{ cursor:crosshair !important; }
+@media (max-width:640px){ .dwa-grid{ grid-template-columns:1fr; } }
+/* traducción automática */
+.dwa-tools.trans{ margin-top:8px; align-items:center; }
+.dwa-btn.wide{ flex:1 1 auto; }
+.dwa-btn.small{ padding:6px 10px; font-size:12px; }
+.dwa-chip-box{ flex:1; text-align:right; }
+.dwa-chip{ display:inline-block; padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:700; text-transform:none; letter-spacing:0; }
+.dwa-chip.warn{ background:#fff1d6; color:#9a5b00; }
+.dwa-chip.auto{ background:#e3f6ea; color:#12663a; }
