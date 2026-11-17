@@ -1,0 +1,36 @@
+/* app/arco/arco.css — estilos del módulo «Solicitudes ARCO». Solo se carga en /arco (ver app/arco/layout.js). Usa las variables de globals.css. */
+.arco-banner{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 16px; margin-bottom:14px; border-radius:var(--radius); background:#FCE9CF; color:#6B4510; border:1px solid #F0D3A2; font-size:13.5px; }
+.arco-banner b{ color:#4F320A; }
+.arco-chips{ display:flex; gap:10px; flex-wrap:wrap; margin:0 0 16px; }
+.arco-chip{ display:flex; flex-direction:column; gap:2px; min-width:118px; padding:10px 14px; border-radius:var(--radius); border:1px solid var(--line); background:var(--panel); box-shadow:var(--shadow-sm); text-align:left; cursor:pointer; font:inherit; color:var(--ink); }
+.arco-chip:hover{ border-color:var(--steel); }
+.arco-chip[aria-pressed="true"]{ border-color:var(--teal); box-shadow:0 0 0 2px rgba(31,175,168,.25); }
+.arco-chip .n{ font-size:22px; font-weight:700; line-height:1.1; }
+.arco-chip .t{ font-size:11.5px; color:var(--steel); font-weight:600; }
+.arco-chip.warn .n{ color:var(--red); }
+.arco-rights{ display:flex; gap:4px; flex-wrap:wrap; }
+.arco-due{ font-size:12px; font-weight:600; white-space:nowrap; }
+.arco-due.vencida{ color:var(--red); }
+.arco-due.hoy{ color:#B4540A; }
+.arco-due.pronto{ color:#8A5A16; }
+.arco-due.ok, .arco-due.cerrada{ color:var(--steel); }
+.arco-row-new td:first-child{ box-shadow:inset 3px 0 0 var(--teal); }
+.arco-msg{ margin:0 0 14px; padding:10px 14px; border-radius:var(--radius-sm); font-size:13px; }
+.arco-msg.ok{ background:#D7F0EE; color:var(--teal-dark); }
+.arco-msg.err{ background:#FBEAE6; color:var(--red); }
+.arco-grid{ display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:16px; align-items:start; }
+@media (max-width:980px){ .arco-grid{ grid-template-columns:1fr; } }
+.arco-dl{ display:grid; grid-template-columns:150px 1fr; gap:8px 14px; margin:0; font-size:13.5px; }
+.arco-dl dt{ color:var(--steel); font-weight:600; font-size:12px; }
+.arco-dl dd{ margin:0; overflow-wrap:anywhere; }
+.arco-pre{ white-space:pre-wrap; }
+.arco-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.arco-block{ padding-top:14px; margin-top:14px; border-top:1px solid var(--line); }
+.arco-block h4{ margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--steel); }
+.arco-block textarea, .arco-block select, .arco-block input[type="text"]{ width:100%; }
+.arco-timeline{ list-style:none; margin:0; padding:0; }
+.arco-timeline li{ padding:10px 0 10px 16px; border-left:2px solid var(--line); position:relative; font-size:13px; }
+.arco-timeline li::before{ content:""; position:absolute; left:-6px; top:15px; width:10px; height:10px; border-radius:50%; background:var(--teal); }
+.arco-timeline .k{ font-weight:700; }
+.arco-timeline .w{ color:var(--steel); font-size:11.5px; }
+.arco-hint{ font-size:12px; color:var(--steel); margin:4px 0 8px; }

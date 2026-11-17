@@ -12,9 +12,15 @@ import DonnieBrand from './DonnieBrand'
 import DonnieIcon from './DonnieIcon'
 import DonnieToast, { announceSoon } from './DonnieToast'
 import AccountMenu from './AccountMenu'
+import { supabase } from '@/lib/supabaseClient'
+import { fetchArcoBadge } from '@/lib/arcoApi'
 import { CompanyChip } from './Topbar'
 
-function NavItem({ mod, pathname }) {
+// Distintivo de pendientes (módulo ARCO): estilo en línea para no depender de una hoja de estilos que solo carga en /arco.
+const BADGE_STYLE = { marginLeft: 'auto', minWidth: 18, padding: '0 6px', borderRadius: 999, background: '#C4573B', color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '18px', textAlign: 'center' }
+const Badge = ({ n }) => (n > 0 ? <span style={BADGE_STYLE} aria-label={`${n} pendiente${n === 1 ? '' : 's'}`}>{n > 99 ? '99+' : n}</span> : null)
+
+function NavItem({ mod, pathname, badge }) {
   const lab = mod.label
   if (mod.state === 'soon') {
     return (
@@ -26,12 +32,12 @@ function NavItem({ mod, pathname }) {
   const cur = isModuleActive(mod, pathname)
   return (
     <GuardedLink href={mod.href} className={`dn-link${cur ? ' dn-cur' : ''}`} aria-current={cur ? 'page' : undefined} data-label={lab}>
-      <DonnieIcon name={mod.icon} /><span className="dn-txt">{lab}</span>
+      <DonnieIcon name={mod.icon} /><span className="dn-txt">{lab}</span>{badge ? <Badge n={badge} /> : null}
     </GuardedLink>
   )
 }
 
-function SheetItem({ mod }) {
+function SheetItem({ mod, badge }) {
   const lab = mod.label
   if (mod.state === 'soon') {
     return (
@@ -40,7 +46,7 @@ function SheetItem({ mod }) {
       </button>
     )
   }
-  return <GuardedLink href={mod.href}><DonnieIcon name={mod.icon} /><span>{lab}</span></GuardedLink>
+  return <GuardedLink href={mod.href}><DonnieIcon name={mod.icon} /><span>{lab}</span>{badge ? <Badge n={badge} /> : null}</GuardedLink>
 }
 
 export default function Sidebar() {
@@ -48,6 +54,22 @@ export default function Sidebar() {
   const [sheetFor, setSheetFor] = useState(null) // ruta en la que se abrió la hoja: al cambiar de pantalla se cierra sola
   const [tip, setTip] = useState(null) // etiqueta del carril de tablet: { text, top, left }
   const sheetOpen = sheetFor === pathname
+  const [arcoPending, setArcoPending] = useState(0) // solicitudes ARCO que requieren atención (nuevas o vencidas; las asignadas a mí o sin asignar)
+
+  // Distintivo ARCO: se consulta al entrar y cada minuto; si no hay sesión o las tablas aún no existen, simplemente no se muestra.
+  useEffect(() => {
+    if (pathname === '/login' || isPublicQuotePath(pathname)) return undefined
+    let alive = true
+    const poll = async () => {
+      const { data } = await supabase.auth.getSession()
+      if (!data.session) return
+      const b = await fetchArcoBadge()
+      if (alive) setArcoPending(b ? Math.max(0, b.atencion || 0) : 0)
+    }
+    poll()
+    const t = setInterval(poll, 60000)
+    return () => { alive = false; clearInterval(t) }
+  }, [pathname])
 
   useEffect(() => {
     if (!sheetOpen) return undefined
@@ -79,7 +101,7 @@ export default function Sidebar() {
           {NAV_CATEGORIES.map((cat) => (
             <div className="dn-group" key={cat}>
               <div className="dn-cat">{cat}</div>
-              <div className="dn-items">{modulesByCategory(cat).map((m) => <NavItem key={m.id} mod={m} pathname={pathname} />)}</div>
+              <div className="dn-items">{modulesByCategory(cat).map((m) => <NavItem key={m.id} mod={m} pathname={pathname} badge={m.id === 'arco' ? arcoPending : 0} />)}</div>
             </div>
           ))}
         </nav>
@@ -108,7 +130,7 @@ export default function Sidebar() {
         <div className="dn-grab" />
         <div className="dn-sheet-head"><div className="dn-sheet-title">Todos los módulos</div><button type="button" className="dn-sheet-close" aria-label="Cerrar" tabIndex={sheetOpen ? 0 : -1} onClick={() => setSheetFor(null)}><DonnieIcon name="close" /></button></div>
         {[...NAV_CATEGORIES, 'Ajustes'].map((cat) => (
-          <div key={cat}><h3>{cat}</h3><div className="dn-sheet-grid">{NAV_MODULES.filter((m) => m.cat === cat).map((m) => <SheetItem key={m.id} mod={m} />)}</div></div>
+          <div key={cat}><h3>{cat}</h3><div className="dn-sheet-grid">{NAV_MODULES.filter((m) => m.cat === cat).map((m) => <SheetItem key={m.id} mod={m} badge={m.id === 'arco' ? arcoPending : 0} />)}</div></div>
         ))}
       </div>
 
