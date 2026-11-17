@@ -488,9 +488,9 @@
       p.animate([{ transform: "translate(0,0) rotate(0)", opacity: 1 }, { transform: "translate(" + Math.cos(a) * d + "px," + (Math.sin(a) * d - 60) + "px) rotate(" + (Math.random() * 540) + "deg)", opacity: 0 }], { duration: 900 + Math.random() * 500, easing: "cubic-bezier(.2,.7,.3,1)" }).onfinish = (function (el) { return function () { el.remove(); }; })(p);
     }
   }
-  function saveLocal(rec) {
-    try { var all = JSON.parse(localStorage.getItem("dw_leads") || "[]"); all.push(rec); localStorage.setItem("dw_leads", JSON.stringify(all)); return true; } catch (e) { return false; }
-  }
+  // Versiones anteriores guardaban aquí una copia de las solicitudes que fallaban y nunca la borraban: se elimina si existe.
+  try { localStorage.removeItem("dw_leads"); } catch (e) {}
+  var pendingFolio = "";
   function newFolio() { return "DW-" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase(); }
 
   /* Mensaje de WhatsApp: plantilla según el tipo de cliente e idioma (se editan en js/config.js) */
@@ -514,7 +514,8 @@
   }
 
   /* Estado del formulario (se vuelve a dibujar si cambia el idioma) */
-  var lastStatus = null; // { kind: "check" | "ok" | "fail", data, folio }
+  var lastStatus = null; // { kind: "check" | "ok" | "fail", data, folio, recibido }
+  function fmtFecha(iso) { var d = new Date(iso); if (isNaN(d)) return ""; try { return d.toLocaleString(lang === "en" ? "en-US" : "es-MX", { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return d.toLocaleString(); } }
   function renderStatus() {
     status.innerHTML = "";
     if (!lastStatus) { status.className = "form-status"; return; }
@@ -523,12 +524,12 @@
     if (lastStatus.kind === "ok") {
       status.className = "form-status ok";
       var b = document.createElement("b"); b.textContent = T("¡Gracias,") + " " + d.nombre.split(" ")[0] + "! " + T("Recibimos tu solicitud.");
-      var f = document.createElement("span"); f.className = "folio"; f.textContent = T("Folio de seguimiento:") + " " + lastStatus.folio;
+      var f = document.createElement("span"); f.className = "folio"; f.textContent = T("Folio de seguimiento:") + " " + lastStatus.folio + (lastStatus.recibido ? " · " + T("Recibida el") + " " + fmtFecha(lastStatus.recibido) : "");
       var p = document.createElement("p"); p.textContent = T("Te contactaremos pronto. Si quieres agilizar la atención, también puedes enviarnos tus datos por WhatsApp.");
       status.appendChild(b); status.appendChild(f); status.appendChild(p); status.appendChild(waButton(d));
     } else {
       status.className = "form-status bad";
-      var m = document.createElement("span"); m.textContent = T("No pudimos enviar tu solicitud en este momento. Puedes intentarlo de nuevo o enviarla por WhatsApp para que nos llegue de inmediato.");
+      var m = document.createElement("span"); m.textContent = T("No pudimos confirmar que tu solicitud se registró. Puedes intentarlo de nuevo (no se duplicará si ya se había registrado) o enviarla por WhatsApp para que nos llegue de inmediato.");
       status.appendChild(m); status.appendChild(document.createElement("br")); status.appendChild(waButton(d));
     }
   }
@@ -540,18 +541,20 @@
   });
   function buildServicesKeep() { buildServices(tipoSel.value, servSel.value, true); }
 
-  /* Envío a la bitácora (config.formEndpoint). Mismo origen: respuesta legible. Otro origen (Google Apps Script, etc.): "no-cors", solo se detectan fallos de red. */
+  /* Envío a la bitácora. Devuelve la respuesta del backend ({ok, folio, recibido}); solo se muestra éxito si ok === true.
+     En localhost se usa el servidor local (config.formEndpointLocal): las pruebas nunca llegan al sistema de producción. */
   function sendLead(rec) {
-    // Drive (Apps Script) si está configurado; si no, y solo en local, la bitácora CSV de serve.mjs
     var local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-    var ep = CFG.formEndpoint || (local ? CFG.formEndpointLocal : "");
+    var ep = local ? CFG.formEndpointLocal : CFG.formEndpoint;
     if (!ep) return Promise.reject(new Error("sin formEndpoint"));
     var same = false; try { same = new URL(ep, location.href).origin === location.origin; } catch (e) {}
-    var ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : 0;
+    var ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, 20000) : 0;
     var opts = { method: "POST", body: JSON.stringify(rec), signal: ctl ? ctl.signal : undefined };
-    if (same) opts.headers = { "Content-Type": "application/json" };
-    else { opts.mode = "no-cors"; opts.headers = { "Content-Type": "text/plain;charset=utf-8" }; }
-    return fetch(ep, opts).then(function (r) { clearTimeout(timer); if (same && !r.ok) throw new Error("http " + r.status); }, function (e) { clearTimeout(timer); throw e; });
+    opts.headers = { "Content-Type": same ? "application/json" : "text/plain;charset=utf-8" };   // text/plain: petición simple, sin preflight (Apps Script)
+    return fetch(ep, opts).then(function (r) {
+      clearTimeout(timer);
+      return r.json().catch(function () { return { ok: false, error: "respuesta_ilegible" }; });
+    }, function (e) { clearTimeout(timer); throw e; });
   }
 
   function resetForm() {
@@ -569,16 +572,19 @@
     data.tipoKey = tipoSel.value; data.tipo = TIPOS[tipoSel.value] || "";
     if (fd.get("web")) { submit.classList.add("done"); return; } // trampa para bots: se simula éxito sin enviar nada
     // los datos van en español; si el cliente usó la página en inglés se indica en «origen» para responderle en su idioma
-    var rec = { folio: newFolio(), fecha: new Date().toISOString(), nombre: data.nombre, empresa: data.empresa, telefono: data.telefono, correo: data.correo, tipo: data.tipo, servicio: data.servicio, mensaje: data.mensaje, origen: location.href + (lang === "en" ? " [EN]" : ""), web: "" };
+    if (!pendingFolio) pendingFolio = newFolio();   // el mismo folio en los reintentos: el backend no duplica la solicitud
+    var rec = { folio: pendingFolio, acepto: fd.get("acepto") === "on", avisoVersion: CFG.avisoVersion || "", fecha: new Date().toISOString(), nombre: data.nombre, empresa: data.empresa, telefono: data.telefono, correo: data.correo, tipo: data.tipo, servicio: data.servicio, mensaje: data.mensaje, origen: location.href + (lang === "en" ? " [EN]" : ""), web: "" };
     submit.classList.add("loading"); submit.disabled = true; lastStatus = null; renderStatus();
 
-    sendLead(rec).then(function () {
+    sendLead(rec).then(function (resp) {
+      if (!resp || resp.ok !== true) throw new Error((resp && resp.error) || "rechazado");
+      pendingFolio = "";
       submit.classList.remove("loading"); submit.classList.add("done"); play("ok"); confetti(submit);
-      lastStatus = { kind: "ok", data: data, folio: rec.folio }; renderStatus();
+      lastStatus = { kind: "ok", data: data, folio: resp.folio || rec.folio, recibido: resp.recibido }; renderStatus();
       resetForm();
       setTimeout(function () { submit.classList.remove("done"); submit.disabled = false; }, 4000);
     }).catch(function () {
-      saveLocal(rec); // respaldo en este navegador; el formulario conserva lo escrito para reintentar
+      // sin respaldo en el navegador: el formulario conserva lo escrito para reintentar
       submit.classList.remove("loading"); submit.disabled = false; play("error");
       lastStatus = { kind: "fail", data: data }; renderStatus();
     });

@@ -56,7 +56,16 @@ for (const f of archivos) {
   if ([".html", ".js", ".css"].includes(extname(f))) {
     const t = await readFile(f, "utf8");
     if (/\/admin\/admin\.(js|css)|\/admin\/api|\?admin\b|x-dw-token/.test(t)) problemas.push("referencia al panel de administración en: " + rel);
+    // nunca debe publicarse una clave secreta de Supabase (la «anon»/«publishable» sí es pública por diseño)
+    if (/sb_secret_|service_role|SUPABASE_SERVICE_ROLE/.test(t)) problemas.push("posible clave secreta de Supabase en: " + rel);
   }
+}
+// la versión del aviso que se registra con cada cotización debe ser la que muestra la página del aviso
+{
+  const vConfig = (config.match(/avisoVersion:\s*"([^"]+)"/) || [])[1];
+  const htmlAviso = await readFile(join(SALIDA, "aviso-de-privacidad.html"), "utf8");
+  const vPagina = (htmlAviso.match(/data-aviso-version>([^<]+)</) || [])[1];
+  if (!vConfig || vConfig !== vPagina) problemas.push(`la versión del aviso no coincide: js/config.js (${vConfig}) vs aviso-de-privacidad.html (${vPagina})`);
 }
 if (problemas.length) fallo("La carpeta NO está lista para publicar:\n  - " + problemas.join("\n  - "));
 

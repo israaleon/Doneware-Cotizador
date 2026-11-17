@@ -687,3 +687,62 @@ html[data-lang="en"] .legal-page .en{ display:revert; }
   .legal-page .nav-logo{ width:140px; }
   .legal-page .nav-in{ gap:10px; padding-right:10px; }
 }
+
+/* ---------- Legal: los botones dentro del texto conservan su propio color (antes el color de enlace los dejaba ilegibles) ---------- */
+.legal-body a.btn, .legal-body a.btn:visited{ text-decoration:none; }
+.legal-body a.btn-grad, .legal-body a.btn-grad:visited{ color:#fff; }
+.legal-body a.btn-ghost, .legal-body a.btn-ghost:visited{ color:var(--strong); }
+.legal-body a.btn-ghost:hover{ color:var(--strong); }
+
+/* Aviso de privacidad simplificado junto al formulario de cotización */
+.form-privacy{ margin:2px 0 14px; padding:12px 14px; border-radius:var(--r-sm); background:var(--hover); border:1px solid var(--line); font-size:12.5px; line-height:1.55; color:var(--muted); }
+.form-privacy b{ color:var(--strong); }
+.form-privacy a{ color:var(--link); }
+
+/* ---------- Legal: subtítulos, tabla de conservación y controles del formulario ARCO ---------- */
+.legal-sec h3{ font-size:17px; letter-spacing:-.1px; color:var(--strong); margin:20px 0 8px; }
+.legal-sec h3:first-child{ margin-top:0; }
+.legal-sec code{ padding:1px 6px; border-radius:6px; background:var(--hover); border:1px solid var(--line); font-size:13.5px; }
+.legal-sec li > i{ color:var(--muted); }
+.legal-table-wrap{ margin:14px 0 12px; overflow-x:auto; border-radius:var(--r-sm); border:1px solid var(--line); background:var(--surface); }
+.legal-table-wrap:focus-visible{ outline-offset:2px; }
+.legal-table{ width:100%; min-width:640px; border-collapse:collapse; font-size:14.5px; }
+.legal-table th, .legal-table td{ padding:12px 14px; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); color:var(--text); }
+.legal-table thead th{ font-size:12px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--muted-2); background:var(--hover); }
+.legal-table tbody th{ font-weight:700; color:var(--strong); width:28%; }
+.legal-table tbody tr:last-child th, .legal-table tbody tr:last-child td{ border-bottom:0; }
+.fld-group{ margin:0 0 16px; padding:0; border:0; min-width:0; }
+.fld-group legend{ padding:0; margin-bottom:8px; font-size:13.5px; font-weight:700; color:var(--soft); }
+.fld-group legend small, .fld .hint{ font-weight:500; color:var(--muted); font-size:12.5px; }
+.fld .hint{ display:block; margin-top:6px; }
+.opt{ display:flex; gap:10px; align-items:flex-start; padding:9px 12px; margin:0 0 6px; border-radius:12px; border:1.5px solid var(--line-2); background:var(--field); color:var(--strong); font-size:14.5px; cursor:pointer; transition:border-color .2s, background .2s; }
+.opt:hover{ border-color:var(--accent); }
+.opt input{ width:18px; height:18px; margin-top:2px; flex:0 0 18px; accent-color:var(--blue); }
+.opt:has(input:checked){ border-color:var(--accent); background:var(--b-bg); }
+.opt:has(input:focus-visible){ outline:3px solid var(--accent); outline-offset:2px; }
+.opt-sub{ margin:-2px 0 16px 18px; font-size:13.5px; }
+.fld-group.bad .opt{ border-color:var(--err); }
+.fld-group .err{ margin-top:4px; }
+.legal-form [hidden]{ display:none !important; }
+.form-status:focus{ outline:none; }
+.acuse-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.acuse-actions .btn{ min-height:42px; margin-top:0; }
+
+/* Enlace para saltar al contenido (visible solo al enfocarlo con el teclado) */
+.skip-link{ position:fixed; z-index:400; left:12px; top:-60px; padding:10px 16px; border-radius:999px; background:var(--blue); color:#fff; font-weight:700; text-decoration:none; transition:top .15s; }
+.skip-link:focus{ top:12px; outline:3px solid #fff; outline-offset:2px; }
+/* El formulario ARCO es más alto que una pantalla: no se fija (sticky) para que nunca quede cortado */
+.legal-side{ position:static; }
+
+/* Tabla de conservación en pantallas chicas: cada fila se vuelve una tarjeta */
+@media (max-width:700px){
+  .legal-table-wrap{ overflow:visible; border:0; background:none; }
+  .legal-table{ min-width:0; display:block; }
+  .legal-table thead{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .legal-table tbody, .legal-table tr, .legal-table th, .legal-table td{ display:block; width:auto; }
+  .legal-table tbody tr{ margin-bottom:12px; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface); overflow:hidden; }
+  .legal-table tbody th{ width:auto; background:var(--hover); border-bottom:1px solid var(--line); }
+  .legal-table td{ border-bottom:1px solid var(--line); }
+  .legal-table td:last-child{ border-bottom:0; }
+  .legal-table td::before{ content:attr(data-label); display:block; font-size:11.5px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--muted-2); margin-bottom:2px; }
+}

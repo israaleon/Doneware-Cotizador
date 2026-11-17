@@ -25,19 +25,26 @@ Notas:
 - La URL `/exec` es pública: cualquiera que la conozca podría enviar filas. El script ignora envíos incompletos y bots simples, pero no es un anti-spam completo.
 - Mientras `formEndpoint` esté vacío, el sitio publicado **no guarda** las solicitudes (el visitante ve un aviso y puede enviarlas por WhatsApp).
 
-## En local (para probar)
-Con `node sitio-doneware/serve.mjs` y `formEndpoint` vacío, las solicitudes se agregan a
-`sitio-doneware/bitacora/registros/solicitudes.csv` (ábrelo con Excel). Ese archivo no se sirve en el sitio
-y está excluido de git porque contiene datos personales.
-
 ## Al publicar el sitio
-Sube solo `index.html`, `css/`, `js/` y `assets/`. No subas `serve.mjs` ni la carpeta `bitacora/`.
+Sube solo `index.html`, `aviso-de-privacidad.html`, `arco.html`, `css/`, `js/` y `assets/` (lo hace `publicar/construir.mjs`). No subas `serve.mjs` ni la carpeta `bitacora/`.
 
-## Solicitudes de derechos ARCO (página `arco.html`)
-El formulario de `arco.html` envía al **mismo** `formEndpoint` con `formulario: "arco"`. El script las guarda en una hoja aparte llamada
-**«ARCO»** del mismo libro (se crea sola con la primera solicitud), calcula la fecha límite de respuesta (20 días hábiles, sin contar festivos)
-y manda un correo de aviso a `CORREO_AVISO`. En local se guardan en `bitacora/registros/arco.csv`.
-**Importante:** después de actualizar `google-apps-script.gs` en el editor de Apps Script hay que crear una **nueva versión** de la implementación
-(Implementar → Administrar implementaciones → editar → Nueva versión). Mientras el script publicado sea el anterior, las solicitudes ARCO NO se guardan
-(el navegador no puede detectarlo y el visitante vería «recibimos tu solicitud»).
-Las identificaciones oficiales NO se piden en el formulario: se solicitan por correo citando el folio.
+## Qué hace ahora este script (aviso de privacidad 1.2)
+**Las solicitudes ARCO ya NO pasan por Google:** se guardan en la base de datos Supabase de Donnie (módulo «Solicitudes ARCO»). Mira `ARCO-DONNIE-LEEME.md` en la raíz del repositorio. Este script hace solo dos cosas:
+
+1. **Cotizaciones** (hoja «Bitácora»): el sitio **lee la respuesta** y solo muestra «recibimos tu solicitud» si el script confirma el registro (`{ok, folio, recibido}`). Si no responde o rechaza el envío, el visitante ve que NO se pudo confirmar y puede reintentar sin duplicar (mismo folio). Se rechaza el envío sin aceptación del aviso y su versión. Columnas al final de la hoja: *Aceptó el aviso de privacidad*, *Versión del aviso*, *Fecha de aceptación*, *Aviso por correo* (un fallo del correo interno NO invalida el registro: queda anotado ahí). Las filas anteriores no tienen esos datos.
+2. **Correo de aviso de solicitudes ARCO**: la base de Donnie llama a este script (`accion: "notificar_arco"`) solo para ENVIAR el correo a `CORREO_AVISO` con folio, derechos y fecha límite (nunca nombre, correo ni teléfono). No guarda nada. Es un intento "mejor esfuerzo": la entrega no se confirma a Donnie; la fuente de verdad de las solicitudes es el módulo de Donnie (distintivo del menú y bandeja).
+
+> **Después de cambiar el código del script hay que crear una NUEVA VERSIÓN de la implementación** (Implementar → Administrar implementaciones → editar → Nueva versión). La URL `/exec` no cambia.
+> Las pruebas en `localhost` usan SIEMPRE el servidor local (`/api/solicitud`, archivos en `bitacora/registros/`), nunca el script ni la base de producción.
+
+### Revisión programada de cotizaciones (opcional, una sola vez)
+En el editor de Apps Script ejecuta **instalarRevisionDiaria** (autoriza el permiso de activadores). Cada día a las ~8:00 recibirás un correo (solo si hay algo) con las cotizaciones que ya cumplieron los 24 meses de conservación. **Solo avisa; no borra nada.** El plazo (`MESES_CONSERVACION_COTIZACIONES`) es decisión del responsable, no de ley. Los vencimientos y la retención de las solicitudes ARCO se atienden en Donnie.
+
+## Hoja «ARCO» antigua
+La pestaña «ARCO» del libro ya no se usa (no tenía solicitudes reales). Puedes borrarla.
+
+## Procedimiento manual de conservación de cotizaciones (el borrado NO es automático)
+Cada mes (o cuando llegue el aviso de la revisión diaria): en «Bitácora» busca filas con más de 24 meses sin contacto ni contrato y elimínalas o anonimiza nombre/teléfono/correo. Si cambias el plazo, actualiza también el aviso de privacidad (sección 7) y súbele la versión en `js/config.js` y en `aviso-de-privacidad.html`.
+
+## En local (para probar)
+Con `node sitio-doneware/serve.mjs` las solicitudes se guardan en `bitacora/registros/solicitudes.csv` y `arco.csv` (ábrelos con Excel; están excluidos de git porque contienen datos personales). El servidor local aplica las mismas validaciones y responde igual que el script de cotizaciones y la función de Supabase.

@@ -16,6 +16,15 @@ window.DONEWARE_CONFIG = {
      y la página se abre desde localhost; guarda en bitacora/registros/solicitudes.csv. */
   formEndpointLocal: "/api/solicitud",
 
+  /* SOLICITUDES ARCO → base de datos Supabase de Donnie (módulo «Solicitudes ARCO»). Estos dos valores son PÚBLICOS por diseño (la clave «anon»
+     solo puede ejecutar la función arco_submit; ninguna tabla es legible con ella). NUNCA pongas aquí una clave secreta (la de servicio). */
+  supabaseUrl: "https://kmaurvadlrkqvzbsjktl.supabase.co",
+  supabaseAnonKey: "sb_publishable_JH09QFs9a_nLWe6zHx9Alw_s0WZb8a_",
+
+  /* Versión del aviso de privacidad vigente. Debe coincidir con la que muestra aviso-de-privacidad.html (construir.mjs lo comprueba).
+     Se registra junto a cada solicitud de cotización como evidencia de qué aviso se mostró al enviarla. */
+  avisoVersion: "1.2",
+
   /* Fotos del Portafolio (generadas con IA): cámbialo a true cuando copies las fotos a assets/img/portafolio/ (ver LEEME.md de esa carpeta).
      En false se muestran las ilustraciones de respaldo y no se hacen peticiones de imágenes que aún no existen. */
   fotosPortafolio: true,

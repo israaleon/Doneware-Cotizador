@@ -7,7 +7,7 @@ if(t!=="light"&&t!=="dark")t=(window.matchMedia&&matchMedia("(prefers-color-sche
 d.setAttribute("data-theme",t);d.setAttribute("data-lang",l==="en"?"en":"es");if(l==="en")d.lang="en"})()</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title data-es="Derechos ARCO | DoneWare Systems" data-en="ARCO rights | DoneWare Systems">Derechos ARCO | DoneWare Systems</title>
-<meta name="description" content="Ejerce tus derechos de Acceso, Rectificación, Cancelación y Oposición (ARCO) sobre tus datos personales en DoneWare Systems.">
+<meta name="description" content="Ejerce tus derechos de Acceso, Rectificación, Cancelación y Oposición (ARCO) o revoca tu consentimiento sobre tus datos personales en DoneWare Systems.">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" type="image/png" href="assets/logo/doneware-icono.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,8 +16,9 @@ d.setAttribute("data-theme",t);d.setAttribute("data-lang",l==="en"?"en":"es");if
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body class="legal-page">
+<a class="skip-link" href="#contenido"><span class="es">Saltar al contenido</span><span class="en">Skip to content</span></a>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></symbol>
@@ -40,14 +41,14 @@ d.setAttribute("data-theme",t);d.setAttribute("data-lang",l==="en"?"en":"es");if
   </div>
 </header>
 
-<main class="legal-main">
+<main class="legal-main" id="contenido">
   <div class="wrap legal-wrap">
 
     <header class="legal-head">
       <span class="eyebrow"><span class="es">Tus datos, tus derechos</span><span class="en">Your data, your rights</span></span>
       <h1><span class="es">Derechos ARCO</span><span class="en">ARCO rights</span></h1>
-      <p class="legal-lead es">Acceso, Rectificación, Cancelación y Oposición. Aquí puedes pedirnos que te mostremos, corrijamos o eliminemos tus datos personales, o que dejemos de usarlos.</p>
-      <p class="legal-lead en">Access, Rectification, Cancellation and Opposition. Here you can ask us to show, correct or delete your personal data, or to stop using it.</p>
+      <p class="legal-lead es">Acceso, Rectificación, Cancelación y Oposición. Aquí puedes pedirnos que te mostremos, corrijamos o eliminemos tus datos personales, que dejemos de usarlos, o retirar tu consentimiento.</p>
+      <p class="legal-lead en">Access, Rectification, Cancellation and Opposition. Here you can ask us to show, correct or delete your personal data, to stop using it, or to withdraw your consent.</p>
       <p class="en legal-note">Courtesy translation. The Spanish version is the one that applies.</p>
     </header>
 
@@ -55,86 +56,168 @@ d.setAttribute("data-theme",t);d.setAttribute("data-lang",l==="en"?"en":"es");if
 
       <article class="legal-body">
 
-        <section class="legal-sec">
-          <h2><span class="es">Qué puedes pedir</span><span class="en">What you can ask for</span></h2>
+        <section class="legal-sec" aria-labelledby="a-que">
+          <h2 id="a-que"><span class="es">Qué puedes pedir y qué recibirás</span><span class="en">What you can ask for and what you will receive</span></h2>
           <div class="es">
             <ul class="legal-rights">
-              <li><b>Acceso</b> — saber qué datos tuyos tenemos y cómo los usamos.</li>
-              <li><b>Rectificación</b> — corregir datos inexactos o incompletos.</li>
-              <li><b>Cancelación</b> — que eliminemos tus datos cuando ya no sean necesarios o los retires.</li>
-              <li><b>Oposición</b> — que no usemos tus datos para una finalidad específica.</li>
+              <li><b>Acceso</b> — saber qué datos tuyos tenemos y cómo los tratamos. <b>Puedes pedir acceso a todos tus datos personales sin tener que identificar cada registro.</b><br><i>Recibirás:</i> tus datos en un formato comprensible (documento electrónico enviado al correo de tu solicitud o, si lo prefieres y es posible, copia simple), una vez acreditada tu identidad.</li>
+              <li><b>Rectificación</b> — corregir datos inexactos, incompletos o desactualizados. Indica el cambio que necesitas y el documento que lo respalda.<br><i>Recibirás:</i> la confirmación de las correcciones hechas o, si alguna no procede, la explicación del motivo.</li>
+              <li><b>Cancelación</b> — que dejemos de tener tus datos en nuestros registros.<br><i>Recibirás:</i> la confirmación del bloqueo y de la supresión de tus datos, y la explicación de cualquier dato que debamos conservar y por qué.</li>
+              <li><b>Oposición</b> — que cesemos el tratamiento de tus datos cuando exista causa legítima.<br><i>Recibirás:</i> la confirmación de qué tratamiento cesó o la explicación de por qué no procede.</li>
+              <li><b>Revocación del consentimiento</b> — retirar el consentimiento que diste para contactarte y darte seguimiento.<br><i>Recibirás:</i> la confirmación de sus efectos: dejaremos de usar tus datos para esas finalidades, sin afectar lo que ya se hizo mientras estaba vigente. Los datos que deban conservarse quedarán bloqueados, sin usarse.</li>
             </ul>
-            <p>También puedes <b>revocar el consentimiento</b> que nos diste para tratar tus datos. Estos derechos son gratuitos; solo podríamos cobrar costos justificados de envío o reproducción si pides copias.</p>
+            <p>Puedes pedir varios derechos en la misma solicitud; ejercer uno no es requisito previo ni impide ejercer otro. El ejercicio de estos derechos es gratuito; solo podrían cobrarse los costos de reproducción, copias o envío.</p>
           </div>
           <div class="en">
             <ul class="legal-rights">
-              <li><b>Access</b> — know what data of yours we hold and how we use it.</li>
-              <li><b>Rectification</b> — correct inaccurate or incomplete data.</li>
-              <li><b>Cancellation</b> — have us delete your data when it is no longer needed or you withdraw it.</li>
-              <li><b>Opposition</b> — ask us not to use your data for a specific purpose.</li>
+              <li><b>Access</b> — know what data of yours we hold and how we use it. <b>You can ask for access to all your personal data without having to identify each record.</b><br><i>You will receive:</i> your data in an understandable format (an electronic document sent to the email in your request or, if you prefer and it is possible, a simple copy), once your identity is verified.</li>
+              <li><b>Rectification</b> — correct inaccurate, incomplete or out-of-date data. State the change you need and the document that supports it.<br><i>You will receive:</i> confirmation of the corrections made or, if any is not granted, an explanation of why.</li>
+              <li><b>Cancellation</b> — that we stop holding your data in our records.<br><i>You will receive:</i> confirmation of the blocking and deletion of your data, and an explanation of any data we must keep and why.</li>
+              <li><b>Opposition</b> — that we stop processing your data when there is a legitimate cause.<br><i>You will receive:</i> confirmation of which processing stopped or an explanation of why it is not granted.</li>
+              <li><b>Withdrawal of consent</b> — withdraw the consent you gave for us to contact you and follow up.<br><i>You will receive:</i> confirmation of its effects: we will stop using your data for those purposes, without affecting what was already done while it was in force. Data that must be kept will be blocked, unused.</li>
             </ul>
-            <p>You may also <b>withdraw the consent</b> you gave us to process your data. These rights are free of charge; we could only charge justified shipping or copying costs if you ask for copies.</p>
+            <p>You can request several rights in the same request; exercising one is not a prerequisite for, and does not prevent, exercising another. Exercising these rights is free of charge; only the costs of reproduction, copies or shipping could be charged.</p>
           </div>
         </section>
 
-        <section class="legal-sec">
-          <h2><span class="es">Cómo ejercerlos</span><span class="en">How to exercise them</span></h2>
+        <section class="legal-sec" aria-labelledby="a-quien">
+          <h2 id="a-quien"><span class="es">Quién puede presentar la solicitud y cómo acreditarse</span><span class="en">Who can submit the request and how to prove it</span></h2>
+          <div class="es">
+            <ul>
+              <li><b>El titular de los datos:</b> necesitamos una copia legible de una identificación oficial vigente.</li>
+              <li><b>Un representante:</b> debe acreditar su identidad y su representación. Necesitamos su identificación oficial, la del titular y un documento que acredite la representación (por ejemplo, una carta poder firmada por el titular o un poder notarial).</li>
+            </ul>
+            <p>Tu solicitud debe indicar: el nombre del titular, un medio para notificarte (tu correo), la descripción clara de los datos y el derecho que quieres ejercer (la descripción no se exige para el acceso) y cualquier elemento que ayude a localizar los datos, como el correo o teléfono con el que nos escribiste.</p>
+          </div>
+          <div class="en">
+            <ul>
+              <li><b>The data subject:</b> we need a legible copy of a valid official ID.</li>
+              <li><b>A representative:</b> must prove their identity and their representation. We need their official ID, the data subject's ID and a document proving the representation (for example, a power-of-attorney letter signed by the data subject or a notarised power of attorney).</li>
+            </ul>
+            <p>Your request must state: the data subject's name, a way to notify you (your email), a clear description of the data and the right you want to exercise (the description is not required for access) and anything that helps locate the data, such as the email or phone number you used to write to us.</p>
+          </div>
+        </section>
+
+        <section class="legal-sec" aria-labelledby="a-como">
+          <h2 id="a-como"><span class="es">Cómo ejercerlos</span><span class="en">How to exercise them</span></h2>
           <div class="es">
             <ol class="legal-steps">
-              <li><b>Envía tu solicitud</b> con el formulario de esta página o por correo a <a data-email href="mailto:donewarecontacto@gmail.com">donewarecontacto@gmail.com</a>.</li>
-              <li><b>Acredita tu identidad.</b> Te responderemos con tu número de folio y te pediremos una copia de tu identificación oficial (INE, pasaporte, etc.). Envíala por correo citando el folio; <b>no la subas al formulario</b>.</li>
-              <li><b>Te respondemos en máximo 20 días hábiles</b> desde que recibimos tu solicitud completa. Si procede, hacemos efectivo el derecho en los 15 días hábiles siguientes a nuestra respuesta.</li>
+              <li><b>Envía la solicitud</b> con el formulario de esta página. Al recibirla verás un <b>acuse con tu folio y la fecha de recepción</b>; guárdalo. También puedes escribir a <a data-email href="mailto:donewarecontacto@gmail.com">donewarecontacto@gmail.com</a> con los mismos datos; en ese caso la fecha de recepción es la de tu correo.</li>
+              <li><b>Acredita tu identidad.</b> El formulario no recibe archivos. Te escribiremos al correo que indicaste para pedirte los documentos, o puedes enviarlos desde ya a <a data-email href="mailto:donewarecontacto@gmail.com">donewarecontacto@gmail.com</a> con el asunto «ARCO» y tu folio. Para una rectificación, envía por ahí también el documento que respalda el cambio. El correo electrónico no tiene cifrado de extremo a extremo: envía solo una copia legible de lo necesario.</li>
+              <li><b>Recibe la respuesta</b> por correo, con la determinación y, si procede, cómo y cuándo se hará efectiva.</li>
             </ol>
-            <p>Tu solicitud debe incluir: tu nombre, un medio para responderte, la descripción clara de los datos y del derecho que quieres ejercer, y cualquier elemento que nos ayude a localizarlos (por ejemplo, el correo o teléfono con el que escribiste). Si pides rectificar, indica el cambio y adjunta el documento que lo respalde.</p>
-            <p>Podemos negar el ejercicio de un derecho en los casos que la ley prevé (por ejemplo, si no se acredita la identidad, si los datos no están en nuestras bases o si debemos conservarlos por una obligación legal). Siempre te explicaremos el motivo.</p>
+            <p><b>Qué hacemos con tus documentos:</b> solo los usamos para verificar identidad y representación, los recibimos en el correo del responsable y los eliminamos al concluir la verificación y, a más tardar, al cerrar la solicitud; conservamos solo una constancia de que se verificó (tipo de documento, fecha y resultado). Consulta el <a href="aviso-de-privacidad.html#conservacion">aviso de privacidad</a>.</p>
           </div>
           <div class="en">
             <ol class="legal-steps">
-              <li><b>Send your request</b> using the form on this page or by email to <a data-email href="mailto:donewarecontacto@gmail.com">donewarecontacto@gmail.com</a>.</li>
-              <li><b>Verify your identity.</b> We will reply with your tracking number and ask for a copy of your official ID (national ID, passport, etc.). Send it by email quoting the tracking number; <b>do not upload it in the form</b>.</li>
-              <li><b>We reply within 20 business days</b> of receiving your complete request. If it is granted, we carry it out within the following 15 business days.</li>
+              <li><b>Send the request</b> using the form on this page. On receipt you will see an <b>acknowledgement with your tracking number and the date of receipt</b>; keep it. You can also write to <a data-email href="mailto:donewarecontacto@gmail.com">donewarecontacto@gmail.com</a> with the same details; in that case the date of receipt is the date of your email.</li>
+              <li><b>Verify your identity.</b> The form does not accept files. We will write to the email you gave to ask for the documents, or you can send them now to <a data-email href="mailto:donewarecontacto@gmail.com">donewarecontacto@gmail.com</a> with the subject “ARCO” and your tracking number. For a rectification, send the document that supports the change the same way. Email is not end-to-end encrypted: send only a legible copy of what is needed.</li>
+              <li><b>Receive the answer</b> by email, with the determination and, if granted, how and when it will be carried out.</li>
             </ol>
-            <p>Your request must include: your name, a way to reply to you, a clear description of the data and the right you want to exercise, and anything that helps us locate it (for example, the email or phone number you used). If you ask for a correction, state the change and attach the document that supports it.</p>
-            <p>We may deny the exercise of a right in the cases provided by law (for example, if identity is not verified, if the data is not in our records or if we must keep it because of a legal obligation). We will always explain why.</p>
+            <p><b>What we do with your documents:</b> we use them only to verify identity and representation, we receive them in the controller's email and we delete them when verification ends and, at the latest, when the request is closed; we keep only a record that it was verified (document type, date and result). See the <a href="aviso-de-privacidad.html#conservacion">privacy notice</a>.</p>
           </div>
         </section>
 
-        <section class="legal-sec">
-          <h2><span class="es">¿Dudas?</span><span class="en">Questions?</span></h2>
-          <div class="es"><p>Lee el <a href="aviso-de-privacidad.html"><b>aviso de privacidad</b></a> para saber qué datos recabamos y para qué. Si consideras que tu solicitud no fue atendida correctamente, puedes acudir a la autoridad competente en materia de protección de datos personales (actualmente la Secretaría Anticorrupción y Buen Gobierno).</p></div>
-          <div class="en"><p>Read the <a href="aviso-de-privacidad.html"><b>privacy notice</b></a> to see what data we collect and why. If you believe your request was not handled properly, you may go to the competent data protection authority (currently the Secretaría Anticorrupción y Buen Gobierno).</p></div>
+        <section class="legal-sec" aria-labelledby="a-plazos">
+          <h2 id="a-plazos"><span class="es">Plazos</span><span class="en">Deadlines</span></h2>
+          <div class="es">
+            <ul>
+              <li><b>Respuesta:</b> te comunicamos la determinación en un máximo de <b>20 días hábiles</b>, contados desde la fecha en que recibimos tu solicitud (la del acuse).</li>
+              <li><b>Ejecución:</b> si procede, se hace efectiva dentro de los <b>15 días hábiles</b> siguientes a la fecha en que te comunicamos la respuesta.</li>
+              <li><b>Ampliación:</b> ambos plazos pueden ampliarse una sola vez por un periodo igual, solo si lo justifican las circunstancias del caso. Te avisaremos el motivo antes de que venza el plazo original.</li>
+            </ul>
+            <p><b>Si falta documentación:</b> la Ley no prevé que el plazo se suspenda mientras se completa la solicitud, por lo que contamos desde la fecha de recepción aunque falte algún documento. Te pediremos lo faltante lo antes posible. Si no logramos verificar tu identidad o tu representación, podremos negar el derecho por falta de acreditación y te explicaremos el motivo dentro del plazo; podrás presentar una nueva solicitud con la documentación completa.</p>
+            <p>Para contar los plazos no tomamos en cuenta sábados, domingos ni días inhábiles oficiales, y el día de recepción no cuenta.</p>
+          </div>
+          <div class="en">
+            <ul>
+              <li><b>Answer:</b> we communicate the determination within a maximum of <b>20 business days</b>, counted from the date we receive your request (the one on the acknowledgement).</li>
+              <li><b>Carrying it out:</b> if granted, it is made effective within <b>15 business days</b> after the date we communicate the answer.</li>
+              <li><b>Extension:</b> both periods may be extended once, by an equal period, only if the circumstances of the case justify it. We will tell you the reason before the original period expires.</li>
+            </ul>
+            <p><b>If documents are missing:</b> the Law does not provide for the period to be suspended while the request is completed, so we count from the date of receipt even if a document is missing. We will ask you for what is missing as soon as possible. If we cannot verify your identity or representation, we may deny the right for lack of verification and we will explain why within the period; you can submit a new request with complete documentation.</p>
+            <p>To count the periods we do not take into account Saturdays, Sundays or official non-working days, and the day of receipt does not count.</p>
+          </div>
+        </section>
+
+        <section class="legal-sec" aria-labelledby="a-negativas">
+          <h2 id="a-negativas"><span class="es">Cuándo no procede un derecho</span><span class="en">When a right is not granted</span></h2>
+          <div class="es">
+            <p>Solo podemos negar el ejercicio de un derecho en estos casos previstos por la Ley:</p>
+            <ul>
+              <li>el titular o su representante no están debidamente acreditados;</li>
+              <li>los datos no están en nuestra posesión;</li>
+              <li>se lesionarían derechos de un tercero;</li>
+              <li>hay un impedimento legal o una resolución de autoridad competente que restringe el acceso o no permite rectificar, cancelar u oponerse;</li>
+              <li>la rectificación, cancelación u oposición ya se había realizado.</li>
+            </ul>
+            <p>Siempre te informaremos el motivo por el mismo medio de tu solicitud, con las pruebas que correspondan. <b>La negativa puede ser parcial:</b> si solo una parte de lo que pides encuadra en una de estas causas, atenderemos el resto y te diremos qué datos o tratamientos quedan fuera y por qué.</p>
+            <p><b>Cancelación:</b> primero se bloquean los datos (se conservan sin usarse, solo para determinar posibles responsabilidades, hasta el plazo de prescripción aplicable) y después se suprimen; te avisaremos cuando ocurra. No estamos obligados a cancelar únicamente los datos concretos que se encuentren en un supuesto de excepción de la Ley, por ejemplo, datos necesarios para cumplir un contrato vigente o que deban tratarse por disposición legal. <b>Esa excepción no es motivo para negar tus demás derechos ni el resto de tus datos.</b></p>
+            <p><b>Oposición:</b> no procede cuando el tratamiento es necesario para cumplir una obligación legal impuesta al responsable.</p>
+            <p><b>¿No estás conforme?</b> Puedes presentar una solicitud de protección de derechos ante la Secretaría Anticorrupción y Buen Gobierno dentro de los 15 días siguientes a la fecha en que te comuniquemos la respuesta o, si no la recibes, a partir de que venza el plazo para darla. Conserva tu acuse con folio y fecha.</p>
+          </div>
+          <div class="en">
+            <p>We may only deny the exercise of a right in these cases provided by the Law:</p>
+            <ul>
+              <li>the data subject or their representative is not duly verified;</li>
+              <li>the data is not in our possession;</li>
+              <li>a third party's rights would be harmed;</li>
+              <li>there is a legal impediment or a competent authority's decision that restricts access or does not allow rectification, cancellation or opposition;</li>
+              <li>the rectification, cancellation or opposition was already carried out.</li>
+            </ul>
+            <p>We will always tell you the reason by the same means as your request, with the relevant evidence. <b>A denial can be partial:</b> if only part of what you ask falls under one of these grounds, we will handle the rest and tell you which data or processing is left out and why.</p>
+            <p><b>Cancellation:</b> data is first blocked (kept unused, only to determine possible liabilities, until the applicable limitation period) and then deleted; we will notify you when that happens. We are not obliged to cancel only the specific data that falls under an exception in the Law, for example data needed to fulfil a contract in force or that must be processed by legal provision. <b>That exception is not a reason to deny your other rights or the rest of your data.</b></p>
+            <p><b>Opposition:</b> it does not apply when the processing is necessary to meet a legal obligation imposed on the controller.</p>
+            <p><b>Not satisfied?</b> You may file a request for protection of rights with the Secretaría Anticorrupción y Buen Gobierno within 15 days from the date we communicate our answer or, if you receive none, from the moment the deadline to give it expires. Keep your acknowledgement with tracking number and date.</p>
+          </div>
         </section>
       </article>
 
       <aside class="legal-side">
-        <form class="form legal-form" id="arcoForm" novalidate>
-          <h3><span class="es">Solicitud ARCO</span><span class="en">ARCO request</span></h3>
-          <p class="form-note"><span class="es">Todos los campos son obligatorios, salvo el teléfono.</span><span class="en">All fields are required, except the phone number.</span></p>
+        <form class="form legal-form" id="arcoForm" novalidate aria-labelledby="f-titulo">
+          <h3 id="f-titulo"><span class="es">Solicitud ARCO</span><span class="en">ARCO request</span></h3>
+          <p class="form-note"><span class="es">Los campos con * son obligatorios.</span><span class="en">Fields marked * are required.</span></p>
 
-          <label class="fld"><span><span class="es">Nombre completo del titular</span><span class="en">Full name of the data subject</span></span>
-            <input name="nombre" type="text" autocomplete="name" maxlength="120" required></label>
-          <label class="fld"><span><span class="es">Correo electrónico para responderte</span><span class="en">Email to reply to you</span></span>
-            <input name="correo" type="email" autocomplete="email" maxlength="120" required></label>
+          <fieldset class="fld-group">
+            <legend><span class="es">Presento esta solicitud como *</span><span class="en">I submit this request as *</span></legend>
+            <label class="opt"><input type="radio" name="calidad" value="titular" checked><span><span class="es">Titular de los datos</span><span class="en">Data subject</span></span></label>
+            <label class="opt"><input type="radio" name="calidad" value="representante"><span><span class="es">Representante del titular</span><span class="en">Representative of the data subject</span></span></label>
+          </fieldset>
+
+          <label class="fld" id="fldTitular" hidden><span><span class="es">Nombre completo del titular *</span><span class="en">Full name of the data subject *</span></span>
+            <input name="titular" type="text" maxlength="120" autocomplete="off"></label>
+
+          <label class="fld"><span><span class="es">Tu nombre completo *</span><span class="en">Your full name *</span></span>
+            <input name="nombre" type="text" autocomplete="name" maxlength="120" required aria-required="true"></label>
+          <label class="fld"><span><span class="es">Correo electrónico para notificarte la respuesta *</span><span class="en">Email to notify you of the answer *</span></span>
+            <input name="correo" type="email" autocomplete="email" maxlength="120" required aria-required="true"></label>
           <label class="fld"><span><span class="es">Teléfono (opcional)</span><span class="en">Phone (optional)</span></span>
             <input name="telefono" type="tel" autocomplete="tel" maxlength="40"></label>
-          <label class="fld"><span><span class="es">Derecho que quieres ejercer</span><span class="en">Right you want to exercise</span></span>
-            <select name="derecho" required>
-              <option value="" data-es="Selecciona una opción" data-en="Select an option">Selecciona una opción</option>
-              <option value="Acceso" data-es="Acceso" data-en="Access">Acceso</option>
-              <option value="Rectificación" data-es="Rectificación" data-en="Rectification">Rectificación</option>
-              <option value="Cancelación" data-es="Cancelación" data-en="Cancellation">Cancelación</option>
-              <option value="Oposición" data-es="Oposición" data-en="Opposition">Oposición</option>
-              <option value="Revocación del consentimiento" data-es="Revocación del consentimiento" data-en="Withdrawal of consent">Revocación del consentimiento</option>
-            </select></label>
-          <label class="fld"><span><span class="es">Descripción de tu solicitud</span><span class="en">Description of your request</span></span>
-            <textarea name="descripcion" rows="5" maxlength="1200" required data-es-ph="Indica qué datos son y qué quieres que hagamos. Si es una rectificación, el cambio que necesitas." data-en-ph="Say which data it is and what you want us to do. For a correction, the change you need." placeholder="Indica qué datos son y qué quieres que hagamos. Si es una rectificación, el cambio que necesitas."></textarea></label>
+
+          <fieldset class="fld-group" id="grpDerechos">
+            <legend><span class="es">Derechos que quieres ejercer * <small>(puedes elegir varios)</small></span><span class="en">Rights you want to exercise * <small>(you can choose several)</small></span></legend>
+            <label class="opt"><input type="checkbox" name="derechos" value="Acceso"><span><span class="es">Acceso</span><span class="en">Access</span></span></label>
+            <label class="opt"><input type="checkbox" name="derechos" value="Rectificación"><span><span class="es">Rectificación</span><span class="en">Rectification</span></span></label>
+            <label class="opt"><input type="checkbox" name="derechos" value="Cancelación"><span><span class="es">Cancelación</span><span class="en">Cancellation</span></span></label>
+            <label class="opt"><input type="checkbox" name="derechos" value="Oposición"><span><span class="es">Oposición</span><span class="en">Opposition</span></span></label>
+            <label class="opt"><input type="checkbox" name="derechos" value="Revocación del consentimiento"><span><span class="es">Revocación del consentimiento</span><span class="en">Withdrawal of consent</span></span></label>
+            <small class="err" aria-live="polite"></small>
+          </fieldset>
+
+          <label class="opt opt-sub" id="fldAccesoTotal" hidden><input type="checkbox" name="accesoTotal"><span><span class="es">Quiero acceso a <b>todos</b> mis datos personales; no necesito identificar cada registro.</span><span class="en">I want access to <b>all</b> my personal data; I do not need to identify each record.</span></span></label>
+
+          <label class="fld"><span><span class="es">Descripción de tu solicitud <span id="descReq">*</span></span><span class="en">Description of your request <span id="descReqEn">*</span></span></span>
+            <textarea name="descripcion" rows="5" maxlength="1200" aria-describedby="hintDesc" data-es-ph="Indica qué datos son y qué quieres que hagamos. Para una rectificación, el cambio que necesitas." data-en-ph="Say which data it is and what you want us to do. For a rectification, the change you need." placeholder="Indica qué datos son y qué quieres que hagamos. Para una rectificación, el cambio que necesitas."></textarea>
+            <small class="hint" id="hintDesc"><span class="es">Es opcional si solo pides Acceso. Ayúdanos a localizar tus datos (por ejemplo, el correo o teléfono con el que nos escribiste).</span><span class="en">Optional if you only ask for Access. Help us locate your data (for example, the email or phone number you used to write to us).</span></small></label>
 
           <div class="hp" aria-hidden="true"><label>Web <input name="web" type="text" tabindex="-1" autocomplete="off"></label></div>
 
-          <label class="check"><input type="checkbox" name="declaro" required><span><span class="es">Declaro, bajo protesta de decir verdad, que soy el titular de los datos o su representante legal, y que la información que proporciono es verdadera.</span><span class="en">I declare, under oath, that I am the data subject or their legal representative, and that the information I provide is true.</span> <small class="err" aria-live="polite"></small></span></label>
+          <p class="form-privacy" id="arcoPriv"><span class="es"><b>Cómo usamos estos datos.</b> Solo para atender tu solicitud: recibirla, localizar tus datos, verificar tu identidad, resolverla y conservar evidencia de que se atendió. No se usan para publicidad ni para ninguna otra finalidad. Este formulario no recibe identificaciones: te las pediremos por correo. Más información en el <a href="aviso-de-privacidad.html" target="_blank" rel="noopener">aviso de privacidad</a>.</span><span class="en"><b>How we use this data.</b> Only to handle your request: receive it, locate your data, verify your identity, resolve it and keep evidence that it was handled. It is not used for advertising or for any other purpose. This form does not receive IDs: we will ask for them by email. More information in the <a href="aviso-de-privacidad.html" target="_blank" rel="noopener">privacy notice</a>.</span></p>
+
+          <label class="check"><input type="checkbox" name="declaro" required aria-required="true" aria-describedby="arcoPriv"><span><span class="es">Confirmo que soy el titular de los datos o su representante y que la información de esta solicitud es verdadera. Mi identidad se verificará con los documentos que me pidan por correo.</span><span class="en">I confirm that I am the data subject or their representative and that the information in this request is true. My identity will be verified with the documents requested by email.</span> <small class="err" aria-live="polite"></small></span></label>
 
           <button class="btn btn-grad btn-lg btn-block" type="submit" id="arcoSubmit"><span class="es">Enviar solicitud</span><span class="en">Send request</span> <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-          <div class="form-status" id="arcoStatus" role="status" aria-live="polite"></div>
+          <div class="form-status" id="arcoStatus" role="status" aria-live="polite" tabindex="-1"></div>
         </form>
       </aside>
     </div>
