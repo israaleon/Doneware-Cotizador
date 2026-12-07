@@ -1,8 +1,8 @@
 // app/historial/page.js
 'use client'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import { fmt, isValidEmail, isValidPhone10 } from '@/lib/calc'
 import { fillTemplate } from '@/lib/templates'
@@ -16,7 +16,7 @@ import { describeCleanupPending } from '@/lib/storageVerifiedRemove'
 import { canDeleteQuote } from '@/lib/quoteLifecycle'
 import { groupServicesByQuote, resolveQuoteServiceView, serviceActionHref } from '@/lib/quoteServiceView'
 import {
-  PAGE_SIZES, DEFAULT_PAGE_SIZE, STATE_FILTERS, TYPE_FILTERS, COMMERCIAL, stateOf,
+  PAGE_SIZES, DEFAULT_PAGE_SIZE, STATE_FILTERS, TYPE_FILTERS, QUOTE_TYPE_FILTERS, quoteTypeOf, COMMERCIAL, stateOf,
   totalPages as pagesFor, clampPage, pageRange, pageWindow, pageWindow3, shortName, buildReceiptsByFolio, filterRecords, recordActions,
 } from '@/lib/historialView'
 import { QUOTE_TYPE_CARDS } from '@/lib/quoteTypes'
@@ -31,6 +31,14 @@ import {
 
 // Etiqueta del tipo de cotización (los valores EXISTENTES de quotes.quote_type); los registros antiguos sin tipo no muestran etiqueta.
 const TYPE_LABEL = Object.fromEntries(QUOTE_TYPE_CARDS.map((t) => [t.value, t.label]))
+const TYPE_ICON = Object.fromEntries(QUOTE_TYPE_CARDS.map((t) => [t.value, t.icon]))
+
+// «Regresar al Cotizador»: solo cuando se llegó desde la tarjeta «Mis cotizaciones» del Cotizador (?desde=cotizador). El acceso normal (menú, Inicio) no lo muestra.
+function BackToCotizador() {
+  const sp = useSearchParams()
+  if (sp.get('desde') !== 'cotizador') return null
+  return <Link href="/cotizador" className="dn-h-btn dn-h-sm dn-h-backc" data-testid="h-back"><DonnieIcon name="left" />Regresar al Cotizador</Link>
+}
 // Estado del enlace del PDF (P-TOKEN): texto corto del chip por estado devuelto por lib/linkManagement.js.
 const LINK_CHIP = { current: ['rec', 'Enlace vigente'], no_active: ['can', 'Enlace revocado'], outdated: ['cot', 'Enlace anterior'], unknown: ['neutral', 'Enlace sin verificar'] }
 
@@ -44,6 +52,7 @@ export default function HistorialPage() {
   const [searchText, setSearchText] = useState('')
   const [searchDate, setSearchDate] = useState('')
   const [typeFilter, setTypeFilter] = useState('all') // all | cotizacion | recibo
+  const [quoteTypeFilter, setQuoteTypeFilter] = useState('all') // all | instalacion | servicio | venta | sin_tipo (tipo de COTIZACIÓN)
   const [page, setPage] = useState(1)
   const [viewEpoch, setViewEpoch] = useState(0) // cambia con la página, los filtros, la búsqueda y el tamaño: cierra recibos desplegados y menús «⋯» (solo estado visual)
   const [expanded, setExpanded] = useState({}) // id de cotización -> true si su recibo está desplegado
@@ -124,24 +133,28 @@ export default function HistorialPage() {
   // Paginación (lib/historialView.js): 1) se filtra TODO lo cargado, 2) se cuenta, 3) se acota la página al rango válido, 4) se rebana. El total que se
   // muestra es el de los resultados filtrados; si lo cargado es un subconjunto de la base (quotesTotal > quotes.length) la pantalla lo avisa.
   const filtered = useMemo(
-    () => filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter }),
-    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter]
+    () => filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter, quoteType: quoteTypeFilter }),
+    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter, quoteTypeFilter]
   )
   // Contadores de los chips = resultados que mostraría cada chip con el resto de filtros activos (nunca un conteo distinto al de la lista).
   const typeCounts = useMemo(
-    () => Object.fromEntries(TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: f.value, state: stateFilter }).length])),
-    [quotes, receiptsByFolio, searchText, searchDate, stateFilter]
+    () => Object.fromEntries(TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: f.value, state: stateFilter, quoteType: quoteTypeFilter }).length])),
+    [quotes, receiptsByFolio, searchText, searchDate, stateFilter, quoteTypeFilter]
   )
   const stateCounts = useMemo(
-    () => Object.fromEntries(STATE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: f.value }).length])),
-    [quotes, receiptsByFolio, searchText, searchDate, typeFilter]
+    () => Object.fromEntries(STATE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: f.value, quoteType: quoteTypeFilter }).length])),
+    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, quoteTypeFilter]
+  )
+  const quoteTypeCounts = useMemo(
+    () => Object.fromEntries(QUOTE_TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter, quoteType: f.value }).length])),
+    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter]
   )
   const totalPages = pagesFor(filtered.length, pageSize)
   const curPage = clampPage(page, totalPages)
   const pageItems = filtered.slice((curPage - 1) * pageSize, curPage * pageSize)
   const range = pageRange(curPage, pageSize, filtered.length)
   const truncated = quotesTotal > quotes.length
-  const filtersActive = !!(searchText.trim() || searchDate || typeFilter !== 'all' || stateFilter !== 'all')
+  const filtersActive = !!(searchText.trim() || searchDate || typeFilter !== 'all' || stateFilter !== 'all' || quoteTypeFilter !== 'all')
   const listTopRef = useRef(null)
   function resetView() { setExpanded({}); setViewEpoch((e) => e + 1) }
   function goToPage(n) {
@@ -150,9 +163,10 @@ export default function HistorialPage() {
     if (listTopRef.current) listTopRef.current.scrollIntoView({ block: 'start' })
   }
   function onFilter(setter) { return (value) => { resetView(); setter(value); setPage(1) } }
+  const changeQuoteType = onFilter(setQuoteTypeFilter)
   const changeSearch = onFilter(setSearchText), changeDate = onFilter(setSearchDate), changeType = onFilter(setTypeFilter), changeState = onFilter(setStateFilter)
   function changePageSize(n) { resetView(); setPageSize(PAGE_SIZES.includes(n) ? n : DEFAULT_PAGE_SIZE); setPage(1) }
-  function clearFilters() { resetView(); setSearchText(''); setSearchDate(''); setTypeFilter('all'); setStateFilter('all'); setPage(1) }
+  function clearFilters() { resetView(); setSearchText(''); setSearchDate(''); setTypeFilter('all'); setStateFilter('all'); setQuoteTypeFilter('all'); setPage(1) }
   // Estado del enlace de cada cotización precontractual publicada de la PÁGINA VISIBLE (una lectura de solo lectura por fila). Mientras no se haya consultado una fila
   // (otra página, contratadas/canceladas, o una consulta fallida) se muestra «ENLACE NO CONSULTADO»: la ausencia de aviso nunca se presenta como verificada.
   const visibleLinkRows = pageItems.filter((q) => canManageLink(q) && canRegenerateLink(q))
@@ -461,6 +475,10 @@ export default function HistorialPage() {
           ) : (
             <span className="dn-h-toggle dn-h-ph" aria-hidden="true" />
           )}
+          {/* Icono de tipo al inicio del registro (colores aprobados). Un tipo histórico desconocido usa un icono neutral; un recibo nunca se tipifica: lleva su icono de recibo. */}
+          <span className={`dn-h-tico${isReceipt ? ' dn-h-tico-rec' : ''}`} data-type={isReceipt ? undefined : (quoteTypeOf(q) === 'sin_tipo' ? undefined : q.quote_type)} data-testid="h-tico" data-kind={isReceipt ? 'recibo' : quoteTypeOf(q)} title={isReceipt ? 'Recibo' : (TYPE_LABEL[q.quote_type] || 'Tipo no identificado')} aria-hidden="true">
+            <DonnieIcon name={isReceipt ? 'receipt' : (TYPE_ICON[q.quote_type] || 'quote')} />
+          </span>
           <div className="dn-h-ell">
             <div className="dn-h-folio" title={q.folio}>{isChild && <DonnieIcon name="receipt" />}{q.folio}</div>
             <div className="dn-h-date">{new Date(q.created_at).toLocaleDateString('es-MX')}</div>
@@ -519,6 +537,7 @@ export default function HistorialPage() {
 
   return (
     <div className="dn-home dn-hist">
+      <Suspense fallback={null}><BackToCotizador /></Suspense>
       <div className="dn-h-head">
         <div>
           <h1>Mis cotizaciones</h1>
@@ -540,19 +559,36 @@ export default function HistorialPage() {
           </label>
           {filtersActive && <button type="button" className="dn-h-link" onClick={clearFilters}>Limpiar filtros</button>}
         </div>
-        <div className="dn-h-chips" role="group" aria-label="Tipo de registro">
-          {TYPE_FILTERS.map((f) => (
-            <button key={f.value} type="button" className="dn-h-fchip" aria-pressed={typeFilter === f.value} data-filter-type={f.value} onClick={() => changeType(f.value)}>
-              {f.label} <span className="dn-h-n">{typeCounts[f.value]}</span>
-            </button>
-          ))}
+        {/* Tres grupos con nombre accesible (texto solo para lectores de pantalla, no visible), todos desde el mismo borde izquierdo del buscador y de la lista; mismo orden de siempre: Mostrar, Estatus, Tipo de cotización. Solo cambia la distribución: la lógica, los contadores y la combinación de filtros no se tocan. */}
+        <div className="dn-h-fgroup">
+          <span className="dn-sr" id="dn-h-l-mostrar">Mostrar</span>
+          <div className="dn-h-chips" role="group" aria-labelledby="dn-h-l-mostrar">
+            {TYPE_FILTERS.map((f) => (
+              <button key={f.value} type="button" className="dn-h-fchip" aria-pressed={typeFilter === f.value} data-filter-type={f.value} onClick={() => changeType(f.value)}>
+                {f.label} <span className="dn-h-n">{typeCounts[f.value]}</span>
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="dn-h-chips" role="group" aria-label="Estado de la cotización">
-          {STATE_FILTERS.map((f) => (
-            <button key={f.value} type="button" className="dn-h-fchip" aria-pressed={stateFilter === f.value} data-filter-state={f.value} onClick={() => changeState(f.value)}>
-              {f.label} <span className="dn-h-n">{stateCounts[f.value]}</span>
-            </button>
-          ))}
+        <div className="dn-h-fgroup">
+          <span className="dn-sr" id="dn-h-l-estatus">Estatus</span>
+          <div className="dn-h-chips" role="group" aria-labelledby="dn-h-l-estatus">
+            {STATE_FILTERS.map((f) => (
+              <button key={f.value} type="button" className="dn-h-fchip" aria-pressed={stateFilter === f.value} data-filter-state={f.value} onClick={() => changeState(f.value)}>
+                {f.label} <span className="dn-h-n">{stateCounts[f.value]}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="dn-h-fgroup">
+          <span className="dn-sr" id="dn-h-l-tipo">Tipo de cotización</span>
+          <div className="dn-h-chips dn-h-qtypes" role="group" aria-labelledby="dn-h-l-tipo" data-testid="h-qtypes">
+            {QUOTE_TYPE_FILTERS.map((f) => (
+              <button key={f.value} type="button" className="dn-h-fchip dn-h-qt" aria-pressed={quoteTypeFilter === f.value} data-filter-qtype={f.value} data-type={f.value === 'all' || f.value === 'sin_tipo' ? undefined : f.value} onClick={() => changeQuoteType(f.value)}>
+                {f.value !== 'all' && <span className="dn-h-qdot" aria-hidden="true" />}{f.label} <span className="dn-h-n">{quoteTypeCounts[f.value]}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 

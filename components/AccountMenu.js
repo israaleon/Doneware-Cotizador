@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabaseClient'
 import { useIdentity } from './DonnieIdentity'
 import { announceSoon } from './DonnieToast'
 import DonnieIcon from './DonnieIcon'
-import { confirmDiscard } from '@/lib/unsavedGuard'
+import { requestLeave } from '@/lib/unsavedGuard'
 
 export default function AccountMenu() {
   const pathname = usePathname()
@@ -30,7 +30,7 @@ export default function AccountMenu() {
 
   async function logout() {
     if (busy) return
-    if (!confirmDiscard()) return // cambios sin guardar en el Cotizador: no se cierra la sesión sin confirmar
+    if (!(await requestLeave('/login'))) return // cambios sin guardar en el Cotizador: no se cierra la sesión sin resolver el modal de salida
     setBusy(true)
     await supabase.auth.signOut()
     router.replace('/login')

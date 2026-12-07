@@ -1,6 +1,8 @@
 // app/layout.js
 import './globals.css'
 import './donnie.css'
+import './donnie-ajustes.css'
+import './donnie-motion.css'
 import AuthGate from '@/components/AuthGate'
 import Sidebar from '@/components/Sidebar'
 import Topbar from '@/components/Topbar'

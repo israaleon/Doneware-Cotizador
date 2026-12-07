@@ -1,0 +1,99 @@
+/* app/donnie-ajustes.css — ajustes VISUALES de N3-C.2 (revisión 2026-11-06): colores por tipo de cotización, panel de Totales, modales y lista de Borradores.
+   Solo estilos; no cambia cálculos, reglas ni textos. El movimiento compartido vive aparte en app/donnie-motion.css. Se carga después de donnie.css. */
+
+/* ---------- Paleta por tipo de cotización ----------
+   --tc = icono / acento · --tc-soft = fondo suave · --tc-text = variante OSCURA para texto sobre blanco (el naranja y el cian de los iconos no alcanzan 4.5:1 como texto)
+   --tc-on = color del contenido cuando la tarjeta se rellena con --tc (blanco sobre azul; tinta oscura sobre naranja y cian, que con blanco no llegan a 4.5:1). */
+.dn-shell [data-type="instalacion"]{ --tc:#2563EB; --tc-soft:#EFF6FF; --tc-text:#1D4ED8; --tc-on:#FFFFFF; --tc-on-2:rgba(255,255,255,.92); --tc-chip:rgba(255,255,255,.22); }
+.dn-shell [data-type="servicio"]{ --tc:#F97316; --tc-soft:#FFF1E6; --tc-text:#C2410C; --tc-on:#0E1116; --tc-on-2:rgba(14,17,22,.95); --tc-chip:rgba(14,17,22,.12); }
+.dn-shell [data-type="venta"]{ --tc:#0891B2; --tc-soft:#ECFEFF; --tc-text:#0E7490; --tc-on:#0E1116; --tc-on-2:rgba(14,17,22,.95); --tc-chip:rgba(14,17,22,.12); }
+
+/* Tarjetas de «Nueva cotización» */
+.dn-type-card .dn-entry-ico{ background:var(--tc-soft); color:var(--tc); transition:background-color .2s, color .2s; }
+.dn-type-card .dn-entry-tx em, .dn-type-card .dn-entry-go{ color:var(--tc-text); transition:color .2s; }
+.dn-type-card .dn-entry-tx small{ transition:color .2s; }
+/* Revisión 2026-11-08: la tarjeta conserva su fondo blanco y su icono de color; al pasar el mouse o enfocar con teclado SOLO el contorno y la sombra toman el color del tipo (el realce suave de tamaño sigue
+   en donnie-motion.css). Texto y relleno no cambian: el contraste de siempre. */
+.dn-shell .dn-type-card{ background:#fff; }
+@media (hover:hover){
+  .dn-shell .dn-type-card:hover{ border-color:var(--tc); box-shadow:0 0 0 2px var(--tc), 0 16px 34px color-mix(in srgb, var(--tc) 28%, transparent); }
+}
+.dn-shell .dn-type-card:focus-visible{ border-color:var(--tc); box-shadow:0 0 0 2px var(--tc), 0 16px 34px color-mix(in srgb, var(--tc) 28%, transparent); outline:3px solid var(--tc); outline-offset:4px; }
+
+/* Iconos de la lista de Borradores */
+.dn-d-ico[data-type]{ background:var(--tc-soft); color:var(--tc); }
+
+/* Formulario: el acento de los iconos de sección sigue al tipo elegido (sin tipo: azul de siempre). Alertas, errores, acciones destructivas y la estrella naranja no cambian. */
+.dn-qpage{ --tc:var(--dn-blue-ink); --tc-soft:var(--dn-blue-soft); --tc-on:#FFFFFF; --tc-text:var(--dn-blue-ink); }
+.dn-qpage .dn-q-ico, .dn-qpage .dn-q-typeico{ background:var(--tc-soft); color:var(--tc); transition:background-color .25s, color .25s; }
+.dn-qpage .dn-q-ico-solid{ background:var(--tc); color:var(--tc-on); }
+.dn-qpage .dn-q-typeopt:hover{ border-color:var(--tc); }
+.dn-qpage .dn-q-typeopt[aria-pressed="true"]{ border-color:var(--tc); background:var(--tc-soft); }
+.dn-qpage .dn-q-typeopt .dn-entry-ico{ background:var(--tc-soft); color:var(--tc); }
+.dn-qpage .dn-q-typeopt[aria-pressed="true"] .dn-entry-ico{ background:#fff; }
+.dn-qpage .dn-q-typeopt-tx b em{ color:var(--tc-text); }
+
+/* Modales: icono de alerta centrado y algo mayor */
+.dn-modal-badge{ width:64px; height:64px; border-radius:22px; margin:0 auto 16px; }
+.dn-modal-badge .dn-ic{ width:32px; height:32px; flex-basis:32px; }
+
+/* Lista de Borradores */
+.dn-d-back{ margin:0 0 12px; }
+.dn-d-row{ transition:box-shadow .18s, border-color .18s; }
+.dn-d-row:hover, .dn-d-row:focus-within{ border-color:var(--dn-line-2); box-shadow:0 8px 22px rgba(14,17,22,.10); }
+.dn-d-clear .dn-ic{ width:18px; height:18px; flex-basis:18px; overflow:visible; }
+.dn-d-clear{ transition:background-color .15s, border-color .15s, color .15s; }
+.dn-d-clear:hover:not(:disabled), .dn-d-clear:focus-visible:not(:disabled){ background:var(--dn-ink); border-color:var(--dn-ink); color:#fff; }
+.dn-d-clear:hover:not(:disabled) .dn-lid, .dn-d-clear:focus-visible:not(:disabled) .dn-lid{ transform:rotate(-26deg) translate(-1px,-1.5px); }
+.dn-d-clear:focus-visible:not(:disabled){ outline-color:var(--dn-blue); }
+
+/* ---------- Totales: panel negro con blanco, azul y naranja (mismos números y reglas; solo cambia la presentación) ---------- */
+.dn-q-totals .ticket{ position:relative; isolation:isolate; background:var(--dn-ink); color:#fff; border-radius:26px; box-shadow:0 14px 40px rgba(14,17,22,.28); }
+.dn-q-totals .ticket::before{ content:""; position:absolute; right:-90px; top:-100px; width:280px; height:280px; border-radius:50%; background:radial-gradient(circle at 30% 30%, rgba(45,104,250,.5), rgba(45,104,250,0) 70%); z-index:-1; pointer-events:none; }
+.dn-q-totals .ticket::after{ content:""; position:absolute; left:-80px; bottom:-120px; width:240px; height:240px; border-radius:50%; background:radial-gradient(circle at 40% 40%, rgba(255,122,26,.30), rgba(255,122,26,0) 70%); z-index:-1; pointer-events:none; }
+.dn-q-totals .ticket-head{ border-bottom:1px dashed rgba(255,255,255,.2); }
+.dn-q-totals .ticket-head .co{ color:#fff; font-size:16px; font-weight:750; letter-spacing:-.2px; }
+.dn-q-totals .ticket-head .meta{ color:#FFB677; letter-spacing:.7px; line-height:1.5; }
+.dn-q-totals .ticket-line{ color:#E6EAF0; border-bottom:1px dotted rgba(255,255,255,.16); font-size:13px; }
+.dn-q-totals .ticket-line .muted{ color:#8FB0FF; }
+.dn-q-totals .ticket-line > span:last-child{ color:#fff; font-weight:650; }
+/* importes muy grandes: se parten en lugar de recortarse (el panel recorta lo que desborda) */
+.dn-q .dn-q-totals .ticket-line > span:last-child{ white-space:normal; overflow-wrap:anywhere; max-width:62%; text-align:right; }
+.dn-q-totals .ticket-totals{ border-top:1px dashed rgba(255,255,255,.2); padding:14px 22px 22px; }
+.dn-q .dn-q-totals .trow{ color:#B7C1CE; font-size:14px; padding:5px 0; }
+.dn-q .dn-q-totals .trow > span:last-child{ color:#fff; font-weight:650; }
+.dn-q .dn-q-totals .trow-discount > span:last-child{ color:#FFB677; }
+.dn-q .dn-q-totals .trow.total{
+  display:flex; flex-direction:column; align-items:flex-start; gap:4px; margin-top:12px; padding:16px 16px 14px;
+  background:rgba(45,104,250,.18); border:1px solid rgba(45,104,250,.6); border-radius:18px; font-family:inherit;
+}
+.dn-q .dn-q-totals .trow.total > span:first-child{ font-size:12px; font-weight:800; letter-spacing:1.6px; text-transform:uppercase; color:#8FB0FF; }
+.dn-q .dn-q-totals .trow.total > span:last-child{ font-size:clamp(28px, 2.6vw, 36px); font-weight:800; letter-spacing:-.8px; line-height:1.05; color:#fff; text-align:left; max-width:100%; }
+.dn-q .dn-q-totals .trow.total::after{ content:""; display:block; width:44px; height:4px; border-radius:4px; background:var(--dn-orange); margin-top:8px; }
+
+/* ---------- Modales: icono, título, mensaje y botones centrados (eliminar borrador, vaciar todo, salir del formulario) ---------- */
+.dn-modal{ text-align:center; }
+.dn-modal-body .dn-modal-err{ text-align:center; }
+.dn-modal-actions{ align-items:center; }
+#dn-del-one .dn-modal-actions, #dn-del-all .dn-modal-actions{ justify-content:center; }
+
+/* ---------- Mis cotizaciones: regreso desde Cotizador, icono y filtro por tipo ---------- */
+.dn-h-backc{ margin:0 0 12px; }
+.dn-h-tico{ width:40px; height:40px; flex:0 0 40px; border-radius:14px; display:grid; place-items:center; background:var(--dn-gray-soft); color:var(--dn-gray-ink); }
+.dn-h-tico .dn-ic{ width:20px; height:20px; flex-basis:20px; }
+.dn-h-tico[data-type]{ background:var(--tc-soft); color:var(--tc); }
+.dn-h-tico-rec{ background:var(--h-green-soft); color:var(--h-green-ink); }
+.dn-h-child .dn-h-tico{ width:34px; height:34px; flex-basis:34px; border-radius:12px; }
+.dn-h-child .dn-h-folio .dn-ic{ display:none; } /* el icono de recibo ya está al inicio de la fila: no repetirlo junto al folio */
+/* Filtros de Mis cotizaciones (ver el bloque de tres filas más abajo). */
+.dn-hist .dn-h-filters{ grid-template-columns:minmax(0,1fr); } /* la pista de la rejilla no crece con los chips que se desplazan en móvil */
+.dn-hist .dn-h-frow{ min-width:0; }
+.dn-h-qt .dn-h-qdot{ width:10px; height:10px; border-radius:50%; background:var(--tc, #8A94A3); flex:0 0 10px; }
+/* Filtros de Mis cotizaciones en tres filas compactas (Mostrar, Estatus, Tipo de cotización), todas desde el borde izquierdo del buscador y de la lista. Cada grupo conserva su nombre accesible (aria-labelledby con texto solo para lectores de pantalla); no hay etiqueta visible. */
+.dn-h-fgroup{ min-width:0; }
+.dn-h-fgroup > .dn-h-chips{ min-width:0; }
+@media (max-width:767.98px){
+  .dn-hist .dn-h-row{ grid-template-columns:auto auto minmax(0,1fr); grid-template-areas:"tog tico folio" "tog tico client" "tog tico date" "type type type" "total total total" "states states states" "acts acts acts"; }
+  .dn-hist .dn-h-tico{ grid-area:tico; margin:0 12px 0 0; align-self:start; }
+  .dn-hist .dn-h-child .dn-h-tico{ width:34px; height:34px; }
+}

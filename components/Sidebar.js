@@ -3,7 +3,7 @@
 //   ≤767 px: barra superior + barra inferior de cuatro controles (Inicio, Cotizar, Ventas, Más) y hoja «Todos los módulos».
 // Los módulos próximos se muestran identificados como tales, sin ruta ni acción. No se muestra en /login ni en la página pública /q/[token].
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import GuardedLink from './GuardedLink'
 import { usePathname } from 'next/navigation'
 import { isPublicQuotePath } from '@/lib/publicRoutes'
@@ -55,6 +55,38 @@ export default function Sidebar() {
   const [tip, setTip] = useState(null) // etiqueta del carril de tablet: { text, top, left }
   const sheetOpen = sheetFor === pathname
   const [arcoPending, setArcoPending] = useState(0) // solicitudes ARCO que requieren atención (nuevas o vencidas; las asignadas a mí o sin asignar)
+  const asideRef = useRef(null)
+  const indRef = useRef(null)
+
+  // Indicador azul deslizante (escritorio y carril de tablet). Se coloca imperativamente (sin estado de React): mide el elemento activo (aria-current) y mueve UNA píldora hasta él; la transición
+  // la hace el CSS (donnie-motion.css). Sigue a la ruta real (usePathname), así que también refleja Atrás y Adelante; no intercepta clics (pointer-events:none) ni retrasa la navegación.
+  // Al cambiar de tamaño de pantalla se recoloca sin animar. En móvil la barra lateral no se muestra (ancho 0) y el indicador se apaga.
+  useEffect(() => {
+    const aside = asideRef.current, ind = indRef.current
+    if (!aside || !ind) return undefined
+    let raf = 0
+    const place = (animate) => {
+      const cur = aside.querySelector('.dn-link[aria-current="page"]')
+      const a = aside.getBoundingClientRect()
+      const r = cur ? cur.getBoundingClientRect() : null
+      if (!r || !a.width || !r.width) { aside.dataset.ind = 'off'; return }
+      ind.style.width = r.width + 'px'
+      ind.style.height = r.height + 'px'
+      ind.style.borderRadius = getComputedStyle(cur).borderRadius
+      ind.style.transform = 'translate(' + (r.left - a.left + aside.scrollLeft) + 'px,' + (r.top - a.top + aside.scrollTop) + 'px)'
+      aside.dataset.ind = 'on'
+      aside.dataset.path = pathname
+      if (animate) { aside.dataset.indAnim = '1' } else {
+        delete aside.dataset.indAnim
+        cancelAnimationFrame(raf)
+        raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { aside.dataset.indAnim = '1' }) })
+      }
+    }
+    place(aside.dataset.ind === 'on')
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => place(false)) : null
+    if (ro) ro.observe(aside)
+    return () => { cancelAnimationFrame(raf); if (ro) ro.disconnect() }
+  }, [pathname])
 
   // Distintivo ARCO: se consulta al entrar y cada minuto; si no hay sesión o las tablas aún no existen, simplemente no se muestra.
   useEffect(() => {
@@ -94,7 +126,8 @@ export default function Sidebar() {
   return (
     <>
       {/* Escritorio y tablet */}
-      <aside className="dn-side" onMouseOver={onOver} onMouseLeave={() => setTip(null)} onFocus={(e) => { const el = e.target.closest('[data-label]'); if (el) showTip(el) }} onBlur={() => setTip(null)}>
+      <aside ref={asideRef} className="dn-side" onMouseOver={onOver} onMouseLeave={() => setTip(null)} onFocus={(e) => { const el = e.target.closest('[data-label]'); if (el) showTip(el) }} onBlur={() => setTip(null)}>
+        <span ref={indRef} className="dn-ind" aria-hidden="true" />
         <DonnieBrand />
         <nav aria-label="Módulos de Donnie" className="dn-nav">
           <div className="dn-group dn-first"><div className="dn-items"><NavItem mod={inicio} pathname={pathname} /></div></div>

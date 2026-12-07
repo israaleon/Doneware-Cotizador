@@ -1,0 +1,49 @@
+/* app/donnie-motion.css — movimiento COMPARTIDO de la aplicación interna (ronda Donnie, ajustes visuales de N3-C.2).
+   Solo CSS (más el indicador de navegación de components/Sidebar.js). No toca la página pública /q/[token], el PDF ni los documentos históricos: todo cuelga de .dn-shell.
+   Reglas generales:
+   - Cada bloque principal se anima UNA vez, cuando su elemento aparece (animación CSS al crearse el nodo): escribir, recalcular, abrir menús o recibir datos no crean nodos nuevos
+     de estos bloques, así que no la reinician. Las filas de listas NO se animan (no hay esperas por tener muchas filas) y el escalonado se limita a 6 pasos (≤ 330 ms en total).
+   - El contenido nunca queda oculto esperando JavaScript: la animación es CSS y termina siempre en el estado normal (fill-mode: backwards, sin transform residual).
+   - prefers-reduced-motion: sin animaciones ni transiciones (las reglas de .dn-shell ya lo hacen; se repite aquí para que el archivo se explique solo). */
+
+@keyframes dn-appear{ from{ opacity:0; transform:scale(.965); } to{ opacity:1; transform:none; } }
+
+.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters){
+  animation:dn-appear .32s cubic-bezier(.2,.7,.3,1) backwards;
+  animation-delay:calc(var(--dn-i, 0) * 55ms);
+}
+/* Escalonado de arriba hacia abajo según la posición entre hermanos (tope: 6 pasos) */
+.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(2){ --dn-i:1; }
+.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(3){ --dn-i:2; }
+.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(4){ --dn-i:3; }
+.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(5){ --dn-i:4; }
+.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(6){ --dn-i:5; }
+.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(n+7){ --dn-i:6; }
+
+/* Tarjetas de navegación (Inicio, Cotizador, Nueva cotización): crecen un poco al pasar el mouse. El crecimiento es un transform (no mueve a los vecinos, cabe en el espacio entre
+   tarjetas) y sube de capa para no quedar bajo la tarjeta de al lado; el mouse no cambia nada en pantallas táctiles. */
+.dn-tile, .dn-entry-card, .dn-type-card{
+  position:relative;
+  transition:transform .18s cubic-bezier(.3,.8,.4,1), box-shadow .2s, border-color .15s, background-color .2s, color .2s;
+}
+@media (hover:hover){
+  .dn-tile:hover, .dn-entry-card:hover, .dn-type-card:hover{ transform:scale(1.025); z-index:2; box-shadow:0 14px 34px rgba(14,17,22,.14); }
+}
+/* foco con teclado = mismo realce que el mouse */
+.dn-tile:focus-visible, .dn-entry-card:focus-visible, .dn-type-card:focus-visible{ z-index:2; transform:scale(1.025); }
+
+/* Indicador azul del menú lateral / carril de tablet: UNA sola «píldora» que se desplaza desde la selección anterior hasta la nueva.
+   La coloca components/Sidebar.js (translate + tamaño medidos del elemento activo); no recibe clics. Mientras no está colocada (primer pintado o sin JavaScript), el elemento activo
+   conserva su propio fondo azul (regla de donnie.css), de modo que siempre hay una selección visible. */
+.dn-side .dn-ind{ position:absolute; left:0; top:0; width:0; height:0; border-radius:999px; background:var(--dn-blue); pointer-events:none; z-index:0; opacity:0; }
+.dn-side[data-ind="on"] .dn-ind{ opacity:1; }
+.dn-side[data-ind-anim="1"] .dn-ind{ transition:transform .3s cubic-bezier(.3,.8,.3,1), width .3s cubic-bezier(.3,.8,.3,1), height .3s cubic-bezier(.3,.8,.3,1), border-radius .2s, opacity .15s; }
+.dn-side[data-ind="on"] .dn-items .dn-link.dn-cur{ background:transparent; }
+.dn-side .dn-items .dn-link, .dn-side .dn-items .dn-future{ position:relative; z-index:1; }
+
+@media (prefers-reduced-motion:reduce){
+  .dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters){ animation:none; }
+  .dn-tile, .dn-entry-card, .dn-type-card{ transition:none; }
+  .dn-tile:hover, .dn-entry-card:hover, .dn-type-card:hover, .dn-tile:focus-visible, .dn-entry-card:focus-visible, .dn-type-card:focus-visible{ transform:none; }
+  .dn-side .dn-ind{ transition:none !important; }
+}

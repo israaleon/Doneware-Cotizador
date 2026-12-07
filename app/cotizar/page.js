@@ -19,7 +19,10 @@ import {
 import { publishQuoteRevision } from '@/lib/quotePublication'
 import { initialServiceAddress, resolveServiceAddress as resolveServiceAddressFor, serviceAddressAfterClientChange } from '@/lib/serviceAddress'
 import { canEditQuote } from '@/lib/quoteLifecycle'
-import { registerUnsavedGuard } from '@/lib/unsavedGuard'
+import { registerUnsavedGuard, registerLeaveInterceptor } from '@/lib/unsavedGuard'
+import { createDraftApi, createDraftSaver, buildPayload, readPayload, byteSize, DRAFT_MAX_BYTES, forgetPublished, wasPublishedHere, finishDraftAfterPublish, decideResume, ensureDraftQuoteRow } from '@/lib/quoteDrafts'
+import DonnieModal from '@/components/DonnieModal'
+import Link from 'next/link'
 import { parseQuoteTypeParam, QUOTE_TYPE_CARDS } from '@/lib/quoteTypes'
 import { quoteTypeChangeEffects, quoteTypeLabel } from '@/lib/quoteTypeChange'
 import { addCatalogProduct, duplicateCatalogProducts, summarizeText } from '@/lib/quoteLines'
@@ -80,14 +83,22 @@ function newDraft(config, initialType = '') {
 // existentes, exactamente lo que una revisión inmutable no puede hacer.
 // ============================================================================
 
-function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }) {
+// ¿Hay cambios pendientes? Se compara con la línea base que fijó la carga (setLoadedDraft): el tipo inicial elegido y los valores automáticos forman parte de esa base y NO cuentan.
+// Sí cuentan: cualquier cambio posterior (incluido cambiar el tipo) y la dirección de servicio tocada.
+function computeDirty(draft, baseline, touched) {
+  if (!draft || baseline === null) return false
+  return JSON.stringify(draft) !== baseline || !!touched
+}
+
+function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, draftRec = null, linkedRow = null, reservedQuoteId = null }) {
   const [draft, setDraft] = useState(null)
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   // Fase 6.7C-1 — fila real sobre la que se publica: la que se abrió a editar,
   // o la recién creada (para reintentar la publicación sin duplicar). Su
   // content_revision es la revisión BASE del CAS.
-  const [baseRow, setBaseRow] = useState(editingRec || null)
+  const [baseRow, setBaseRow] = useState(editingRec || linkedRow || null)
+  const reservedIdRef = useRef(reservedQuoteId || (linkedRow ? linkedRow.id : null)) // N3-C.2: id de cotización YA reservado en el servidor para este borrador (ver ensureDraftQuoteRow)
   const [previewFolio, setPreviewFolio] = useState('')
   const [justAddedIdx, setJustAddedIdx] = useState(null)
   // N3-C — «Tipo de cotización: [tipo] · Cambiar»: el panel de opciones abre solo si la cotización nueva aún no tiene tipo; el cambio que descartaría información
@@ -96,6 +107,15 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
   const [typePending, setTypePending] = useState(null) // { to, losses, notes }
   const [typeNotice, setTypeNotice] = useState('')
   const confirmRef = useRef(null)
+  // N3-C.2 — borradores (guardado explícito desde el modal de salida)
+  const [draftApi] = useState(() => createDraftApi())
+  const [saver] = useState(() => createDraftSaver(draftApi, { id: draftRec ? draftRec.id : null, version: draftRec ? draftRec.version : 0 }))
+  const [leave, setLeave] = useState(null) // modal de salida: { phase: ask | saving | error | conflict | gone | published | exists, … }
+  const leaveResolveRef = useRef(null)
+  const leaveTargetRef = useRef(null)
+  const leavingRef = useRef(false)
+  const sentinelRef = useRef(false)
+  const requestLeaveRef = useRef(null)
 
   // ---------- Cliente ----------
   const [clientMode, setClientMode] = useState(clientIdParam ? 'existente' : 'nuevo')
@@ -185,6 +205,31 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
     }
 
     async function load() {
+      // N3-C.2 — reanudar un borrador: el formulario vuelve EXACTAMENTE como se guardó (cliente, conceptos, precios, cantidades, tipo, condiciones y origen
+      // de la dirección de servicio). Es la línea base: abrirlo no cuenta como cambio. No crea cotización, cliente, folio ni PDF.
+      if (draftRec) {
+        const f = draftRec.form
+        setClientMode(f.clientMode)
+        applyInitialServiceAddress({ origin: f.serviceAddress.origin, otherAddressId: f.serviceAddress.otherAddressId, manualAddress: f.serviceAddress.manualAddress, pending: f.serviceAddress.pending })
+        setLoadedDraft({ ...newDraft(config, f.draft.quoteType || ''), ...f.draft, items: (f.draft.items || []).map(normalizeItem) })
+        if (f.selectedClientId) {
+          const loadToken = clientRequestRef.current
+          let ownedToken = loadToken
+          setClientLoading(true)
+          try {
+            const { data: c } = await supabase.from('clients').select('*').eq('id', f.selectedClientId).single()
+            if (active && c && clientRequestRef.current === loadToken) {
+              const { token } = await selectExistingClient(c, f.selectedAddressId, f.selectedContactId) // no pisa draft.client: es lo que se guardó
+              ownedToken = token
+            }
+          } finally {
+            if (active && clientRequestRef.current === ownedToken) setClientLoading(false)
+          }
+        }
+        if (!editingRec && !linkedRow) setPreviewFolio(await nextFolio('cotizacion'))
+        return
+      }
+
       if (editingRec) {
         const normalizedItems = (editingRec.items || []).map(normalizeItem)
         setLoadedDraft({
@@ -306,15 +351,104 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
   // N2 — cambios sin guardar: se compara el borrador con el que fijó la carga (setLoadedDraft) y se cuentan la dirección de servicio tocada
   // a mano y el catálogo con cantidades puestas pero sin agregar. El marco (menú, barras, cerrar sesión) pregunta antes de descartarlos
   // (lib/unsavedGuard.js). No guarda nada: sin borradores entre pantallas.
-  useEffect(() => { latestRef.current = { draft, staged: {} }; itemsRef.current = draft ? draft.items : [] })
-  useEffect(() => {
-    registerUnsavedGuard(() => {
-      const { draft: d, staged } = latestRef.current
-      if (!d || baselineRef.current === null) return false
-      return JSON.stringify(d) !== baselineRef.current || serviceAddressTouchedRef.current || Object.keys(staged || {}).length > 0
+  useEffect(() => { latestRef.current = { draft, staged: {}, clientMode, selectedClientId, selectedAddressId, selectedContactId, serviceAddress: { origin: serviceAddressOrigin, otherAddressId: serviceOtherAddressId, manualAddress: serviceManualAddress, pending: serviceAddressPending } }; itemsRef.current = draft ? draft.items : [] })
+  // ---------- N3-C.2: salida con modal, borradores y «Atrás» ----------
+  // Guardado EXPLÍCITO (nunca autoguardado). El modal conserva el destino elegido y solo se sale tras confirmar el guardado (o descartar); si el guardado falla,
+  // el formulario se conserva y se puede reintentar o seguir editando. «Atrás» del navegador: estado de historial centinela que se coloca UNA sola vez cuando hay
+  // cambios pendientes y se retira al salir (sin bucles). Recargar o cerrar la pestaña: solo el aviso genérico del navegador (no admite modal propio).
+  function requestLeave(target) {
+    return new Promise((resolve) => {
+      if (leaveResolveRef.current) { resolve(false); return }
+      leaveTargetRef.current = target
+      leaveResolveRef.current = resolve
+      setLeave({ phase: 'ask' })
     })
-    return () => registerUnsavedGuard(null)
+  }
+  function settleLeave(ok) {
+    const r = leaveResolveRef.current
+    leaveResolveRef.current = null
+    setLeave(null)
+    if (r) r(ok)
+  }
+  function ensureSentinel() {
+    // ÚNICO lugar donde se coloca el centinela: idempotente (si ya está puesto no hace nada), de modo que ni un nuevo renderizado ni «Continuar editando» pueden acumular entradas.
+    if (sentinelRef.current || leavingRef.current) return
+    window.history.pushState({ dnGuard: true }, '', window.location.href)
+    sentinelRef.current = true
+  }
+  function popSentinel() {
+    // Retira la entrada centinela del historial antes de navegar para no dejar una entrada «fantasma» del formulario detrás del destino.
+    sentinelRef.current = false
+    return new Promise((resolve) => {
+      const t = setTimeout(resolve, 700)
+      window.addEventListener('popstate', () => { clearTimeout(t); resolve() }, { once: true })
+      window.history.back()
+    })
+  }
+  async function leaveNow() {
+    leavingRef.current = true
+    if (sentinelRef.current && leaveTargetRef.current !== 'back') await popSentinel()
+    settleLeave(true)
+  }
+  function stayEditing() { leavingRef.current = false; settleLeave(false) }
+  async function persistDraft() {
+    const L = latestRef.current
+    const payload = buildPayload({ draft: L.draft, clientMode: L.clientMode, selectedClientId: L.selectedClientId, selectedAddressId: L.selectedAddressId, selectedContactId: L.selectedContactId, serviceAddress: L.serviceAddress })
+    if (byteSize(payload) > DRAFT_MAX_BYTES) return { ok: false, code: 'too_large', message: 'El borrador es demasiado grande para guardarse (límite 256 KiB).', retryable: false }
+    return saver.save({
+      payload, quoteType: L.draft.quoteType || null, clientName: L.draft.client.name || null,
+      sourceQuoteId: editingRec ? editingRec.id : null,
+      baseContentRevision: draftRec ? draftRec.base_content_revision : (editingRec ? editingRec.content_revision || null : null),
+    })
+  }
+  function failurePhase(r) {
+    if (r.code === 'version_conflict') return { phase: 'conflict', current: r.current_version }
+    if (r.code === 'not_found') return { phase: 'gone' }
+    if (r.code === 'already_published') return { phase: 'published' }
+    if (r.code === 'source_draft_exists') return { phase: 'exists', existingId: r.existing_id }
+    return { phase: 'error', message: r.message || 'No se pudo guardar el borrador.', retryable: r.retryable !== false }
+  }
+  async function saveDraftAndLeave() {
+    setLeave({ phase: 'saving' })
+    const r = await persistDraft()
+    if (r.ok) { await leaveNow(); return }
+    setLeave(failurePhase(r))
+  }
+
+
+  useEffect(() => {
+    const dirty = () => computeDirty(latestRef.current.draft, baselineRef.current, serviceAddressTouchedRef.current)
+    registerUnsavedGuard(dirty)
+    registerLeaveInterceptor((target) => (requestLeaveRef.current ? requestLeaveRef.current(target) : Promise.resolve(true)))
+    // Recargar / cerrar la pestaña / escribir otra dirección: el navegador solo muestra SU aviso genérico (no se puede personalizar ni mostrar el modal propio);
+    // se activa únicamente mientras hay cambios sin guardar. No se promete más de lo que el navegador permite.
+    const onBeforeUnload = (e) => { if (leavingRef.current || !dirty()) return; e.preventDefault(); e.returnValue = '' }
+    // «Atrás»: al haber cambios se coloca UN estado centinela; al retroceder (popstate) se pregunta con el mismo modal. Limpio = se salta el centinela sin preguntar.
+    const onPop = () => {
+      if (leavingRef.current || !sentinelRef.current) return
+      sentinelRef.current = false
+      if (!dirty()) { leavingRef.current = true; window.history.back(); return }
+      const ask = requestLeaveRef.current ? requestLeaveRef.current('back') : Promise.resolve(true)
+      ask.then((ok) => {
+        if (ok) { leavingRef.current = true; window.history.back() }
+        else ensureSentinel()
+      })
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    window.addEventListener('popstate', onPop)
+    return () => {
+      registerUnsavedGuard(null)
+      registerLeaveInterceptor(null)
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      window.removeEventListener('popstate', onPop)
+    }
   }, [])
+  useEffect(() => { requestLeaveRef.current = requestLeave })
+  // Centinela de historial: se coloca una sola vez, la primera vez que hay cambios pendientes.
+  useEffect(() => {
+    if (leaveResolveRef.current) return // modal de salida abierto: el centinela se repone al resolverlo
+    if (computeDirty(latestRef.current.draft, baselineRef.current, serviceAddressTouchedRef.current)) ensureSentinel()
+  })
 
   if (!draft || !config) return <div>Cargando…</div>
 
@@ -326,7 +460,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
     : computeRequiresServiceSuggestion(draft.quoteType, draft.items)
 
   const totals = calcTotals(draft.items, draft.discountType, draft.discountValue, config.apply_iva, config.iva_rate)
-  const displayFolio = editingRec ? editingRec.folio : (previewFolio || '…')
+  const displayFolio = editingRec ? editingRec.folio : (baseRow ? baseRow.folio : (previewFolio || '…'))
 
   // ---------- Cliente ----------
   function updateClient(field, value) {
@@ -600,13 +734,33 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
     //    EDICIÓN no se escribe nada en la DB antes de que Storage confirme.
     let row = baseRow
     if (!row) {
-      const folio = await nextFolio('cotizacion')
-      // lifecycle_status es obligatorio para status='cotizacion' desde el CHECK
-      // constraint de Fase 2 (quotes_status_lifecycle_check) — el INSERT falla
-      // sin él.
-      const { data, error } = await supabase.from('quotes').insert({ ...payload, folio, status: 'cotizacion', lifecycle_status: 'cotizacion' }).select().single()
-      if (error) { alert('No se pudo guardar: ' + error.message); setSaving(false); return }
-      row = data
+      // N3-C.2: reservar → localizar → crear. Con borrador, el id de la cotización se RESERVA en el servidor antes de insertar la fila; si ya existe una fila con ese id (respuesta perdida,
+      // recarga, otra sesión/navegador) se REUTILIZA en lugar de crear otra. El folio solo se consume si hay que crear la fila. Sin borrador el flujo es el de siempre.
+      const ens = await ensureDraftQuoteRow({
+        api: draftApi, draftId: editingRec ? null : saver.id, reservedId: reservedIdRef.current,
+        fetchRow: async (qid) => { const { data, error } = await supabase.from('quotes').select('*').eq('id', qid).maybeSingle(); return { row: data || null, error } },
+        createRow: async (qid) => {
+          const folio = await nextFolio('cotizacion')
+          // lifecycle_status es obligatorio para status='cotizacion' desde el CHECK
+          // constraint de Fase 2 (quotes_status_lifecycle_check) — el INSERT falla
+          // sin él.
+          const { data, error } = await supabase.from('quotes').insert({ ...(qid ? { id: qid } : {}), ...payload, folio, status: 'cotizacion', lifecycle_status: 'cotizacion' }).select().single()
+          return { row: data || null, message: error ? error.message : '', duplicate: !!error && error.code === '23505' }
+        },
+      })
+      if (ens.quoteId) reservedIdRef.current = ens.quoteId
+      if (!ens.ok) {
+        const texto = {
+          reserve_failed: ens.code === 'already_published' ? 'Este borrador ya se publicó como cotización; no se creó otra.' : 'No se pudo reservar la cotización de este borrador, así que NO se creó ni se publicó nada. Intenta de nuevo; tus cambios siguen en el formulario.',
+          read_failed: 'No se pudo verificar si esta cotización ya se había iniciado, así que NO se creó ni se publicó nada (para no duplicarla). Intenta de nuevo; tus cambios siguen en el formulario.',
+          already_published: 'La cotización ' + ((ens.row && ens.row.folio) || '') + ' ya se había publicado (desde otro intento o sesión); no se creó otra. Revísala en Mis cotizaciones.',
+          create_failed: 'No se pudo guardar: ' + ens.message,
+        }[ens.kind]
+        alert(texto)
+        setSaving(false)
+        return
+      }
+      row = ens.row
       setBaseRow(row)
     }
 
@@ -627,8 +781,18 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
     }
 
     triggerPdfDownload(result.blob, result.row.folio + '.pdf')
+    // N3-C.2 — si venía de un borrador: lápida local de inmediato, luego se marca como publicado en el servidor y por último se elimina. Si algo falla, el borrador queda
+    // como «ya publicado» (no se puede reanudar para publicar otra cotización) y se avisa; la publicación ya está hecha y no se revierte.
+    let draftWarning = ''
+    if (saver.id) {
+      const fin = await finishDraftAfterPublish(draftApi, saver.id, result.row)
+      if (!fin.ok) draftWarning = fin.warning
+    }
     setSaving(false)
     if (result.warnings.length) alert(result.warnings.join('\n'))
+    if (draftWarning) alert(draftWarning)
+    leavingRef.current = true
+    if (sentinelRef.current) await popSentinel()
     router.push('/historial')
   }
 
@@ -700,9 +864,10 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
   )
 
   return (
-    <div className="dn-qpage">
+    <div className="dn-qpage" data-type={draft.quoteType || undefined}>
       <div className="dn-q-top">
-        <GuardedLink href="/cotizador" className="dn-h-btn dn-h-sm dn-q-back"><DonnieIcon name="left" />Volver a Cotizador</GuardedLink>
+        {/* Un borrador reanudado vuelve a la lista de Borradores; crear o editar normal conserva Cotizador. Ambos pasan por el modal de cambios pendientes (GuardedLink). */}
+        <GuardedLink href={draftRec ? '/cotizador/borradores' : '/cotizador'} className="dn-h-btn dn-h-sm dn-q-back"><DonnieIcon name="left" />{draftRec ? 'Volver a Borradores' : 'Volver a Cotizador'}</GuardedLink>
       </div>
       <h2 className="pagetitle">{editingRec ? 'Editar cotización' : 'Nueva cotización'}</h2>
       <div className="pagesub">{editingRec ? 'Edita la cotización de manera fácil y rápida. Al guardar se publica una nueva versión y se genera su PDF para que la envíes a tus clientes' : 'Crea una nueva cotización de manera fácil y rápida. Al guardar se publica la versión y se genera su PDF para que la envíes a tus clientes'}</div>
@@ -714,10 +879,20 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
         </div>
       )}
 
+      {draftRec && (
+        <div className="editbanner dn-q-draftbanner" data-testid="draft-banner">
+          <span>
+            Continúas un <strong>borrador</strong> guardado el {new Date(draftRec.updated_at).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}.{' '}
+            {editingRec ? <>Es un borrador de la edición de <strong>{editingRec.folio}</strong>: la cotización publicada no cambia hasta que la publiques.</> : 'Todavía no se ha publicado ninguna cotización.'}
+            {draftRec.baseChanged ? ' Atención: la cotización publicada cambió después de guardar este borrador; al publicar se usará la versión vigente como base.' : ''}
+          </span>
+        </div>
+      )}
+
       {editingRec && (
         <div className="editbanner">
           <span>Estás editando <strong>{editingRec.folio}</strong>. Al guardar se actualiza ese mismo registro.</span>
-          <GuardedLink href="/historial" className="dn-h-btn dn-h-sm">Cancelar edición</GuardedLink>
+          <GuardedLink href="/cotizador" className="dn-h-btn dn-h-sm">Cancelar edición</GuardedLink>
         </div>
       )}
 
@@ -1146,8 +1321,8 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
             </div>
             <div className="ticket-totals">
               <div className="trow"><span>Subtotal</span><span>{fmt(totals.subtotal)}</span></div>
-              {totals.discount > 0 && <div className="trow"><span>Descuento</span><span>-{fmt(totals.discount)}</span></div>}
-              {config.apply_iva && <div className="trow"><span>IVA ({config.iva_rate}%)</span><span>{fmt(totals.iva)}</span></div>}
+              {totals.discount > 0 && <div className="trow trow-discount"><span>Descuento</span><span>-{fmt(totals.discount)}</span></div>}
+              {config.apply_iva && <div className="trow trow-iva"><span>IVA ({config.iva_rate}%)</span><span>{fmt(totals.iva)}</span></div>}
               <div className="trow total"><span>Total</span><span>{fmt(totals.total)}</span></div>
             </div>
           </div>
@@ -1163,10 +1338,34 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
             <button type="button" className="dn-h-btn dn-h-primary dn-q-save" disabled={saving || clientLoading} onClick={handleSubmit}>
               {saving ? 'Guardando…' : clientLoading ? 'Cargando cliente…' : 'Guardar cotización'}
             </button>
-            <GuardedLink href="/historial" className="dn-h-btn">Cancelar</GuardedLink>
+            <GuardedLink href="/cotizador" className="dn-h-btn">Cancelar</GuardedLink>
           </div>
         </section>
       </div>
+
+      {/* ---------- Modal de salida (N3-C.2) ---------- */}
+      <DonnieModal
+        open={!!leave} id="dn-leave" icon="alert" tone="warn" busy={leave?.phase === 'saving'} onCancel={stayEditing}
+        title="Tienes una cotización en proceso"
+        actions={leave && (
+          <>
+            {leave.phase === 'ask' && <button type="button" className="dn-h-btn dn-h-primary" data-autofocus data-testid="leave-save" onClick={saveDraftAndLeave}>Guardar borrador y salir</button>}
+            {leave.phase === 'saving' && <button type="button" className="dn-h-btn dn-h-primary" disabled data-testid="leave-saving">Guardando borrador…</button>}
+            {leave.phase === 'error' && leave.retryable && <button type="button" className="dn-h-btn dn-h-primary" data-autofocus data-testid="leave-retry" onClick={saveDraftAndLeave}>Reintentar</button>}
+            {leave.phase === 'conflict' && <button type="button" className="dn-h-btn dn-h-primary" data-autofocus data-testid="leave-replace" onClick={() => { saver.adoptVersion(leave.current); saveDraftAndLeave() }}>Reemplazar con esta versión</button>}
+            {leave.phase === 'gone' && <button type="button" className="dn-h-btn dn-h-primary" data-autofocus data-testid="leave-recreate" onClick={() => { saver.recreate(); saveDraftAndLeave() }}>Guardar como nuevo borrador</button>}
+            <button type="button" className="dn-h-btn" data-testid="leave-stay" data-autofocus={leave.phase === 'published' || leave.phase === 'exists' || (leave.phase === 'error' && !leave.retryable) ? true : undefined} disabled={leave.phase === 'saving'} onClick={stayEditing}>Continuar editando</button>
+            <button type="button" className="dn-h-btn dn-h-plain" data-testid="leave-discard" disabled={leave.phase === 'saving'} onClick={leaveNow}>Descartar y salir</button>
+          </>
+        )}
+      >
+        {leave && (leave.phase === 'ask' || leave.phase === 'saving' || leave.phase === 'error') && <p>¿Deseas guardar un borrador antes de salir? Podrás retomar esta cotización más tarde desde tu lista de borradores</p>}
+        {leave && leave.phase === 'error' && <p className="dn-modal-err" role="alert" data-testid="leave-error">{leave.message} Tus cambios siguen en el formulario.</p>}
+        {leave && leave.phase === 'conflict' && <p role="alert" data-testid="leave-conflict">Este borrador se modificó en otra pestaña o dispositivo después de que lo abriste. Si lo reemplazas con esta versión, se perderán esos cambios.</p>}
+        {leave && leave.phase === 'gone' && <p role="alert">Este borrador ya no existe (se eliminó desde otra pestaña). Puedes guardarlo de nuevo como un borrador nuevo.</p>}
+        {leave && leave.phase === 'published' && <p role="alert">Este borrador ya se publicó como cotización y no se puede guardar de nuevo.</p>}
+        {leave && leave.phase === 'exists' && <p role="alert">Ya tienes un borrador abierto de esta cotización. Ábrelo desde Borradores para continuar con él.</p>}
+      </DonnieModal>
     </div>
   )
 }
@@ -1175,16 +1374,96 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router }
 // Punto de entrada: decide, una sola vez por carga, cuál de los dos
 // formularios de arriba renderizar.
 // ============================================================================
+// N3-C.2 — reanudación de un borrador (?borrador=<id>). Antes de abrir el formulario se decide si ese borrador se puede continuar:
+//  - ya publicado (estado del servidor, lápida de este navegador, o su cotización vinculada ya tiene revisión publicada) → NO se abre el formulario: reanudarlo podría crear otra cotización;
+//  - inexistente / formato desconocido / cotización de origen ausente o ya no editable → aviso con opciones, sin formulario;
+//  - cotización vinculada SIN publicar (se creó pero no se publicó) → el formulario reutiliza esa fila: publicar de nuevo no crea otra.
+async function resolveResume(id) {
+  const api = createDraftApi()
+  const g = await api.getDraft(id)
+  if (!g.ok) return g.code === 'not_found' ? { kind: 'notfound' } : { kind: 'error', message: g.message || 'No se pudo cargar el borrador.' }
+  const d = g.draft
+  const form = readPayload(d.payload)
+  const folioOf = async (quoteId) => { if (!quoteId) return null; const { data } = await supabase.from('quotes').select('folio').eq('id', quoteId).single(); return data ? data.folio : null }
+  const localTomb = wasPublishedHere(d.id)
+  let readError = null
+  const quoteRow = async (qid) => { if (!qid) return undefined; const { data, error } = await supabase.from('quotes').select('*').eq('id', qid).maybeSingle(); if (error) readError = error; return data || null }
+  let sourceRow, linkedRow
+  if (form && d.status !== 'published' && !localTomb) {
+    if (d.source_quote_id) sourceRow = await quoteRow(d.source_quote_id)
+    else if (d.linked_quote_id) linkedRow = await quoteRow(d.linked_quote_id)
+  }
+  // Si no se pudo LEER la cotización reservada/vinculada no se decide a ciegas (podría ya existir publicada): se pide reintentar.
+  if (readError) return { kind: 'error', message: 'No se pudo comprobar la cotización de este borrador. Intenta de nuevo.' }
+  const dec = decideResume({ draft: d, localTomb, form, sourceRow, sourceEditable: sourceRow ? canEditQuote(sourceRow) : true, linkedRow })
+  if (dec.kind === 'published') return { kind: 'published', draft: d, folio: await folioOf(dec.quoteId), orphan: !!dec.orphan }
+  if (dec.kind === 'invalid') return { kind: 'invalid', draft: d }
+  if (dec.kind === 'source_missing') return { kind: 'source_missing', draft: d }
+  if (dec.kind === 'source_locked') return { kind: 'source_locked', draft: d, rec: sourceRow }
+  return { kind: 'ok', draft: d, form, source: sourceRow || null, linked: dec.linked, baseChanged: dec.baseChanged, reservedId: (!d.source_quote_id && d.linked_quote_id) || null }
+}
+
+const RESUME_TEXT = {
+  notfound: ['Este borrador ya no existe', 'Se eliminó o nunca fue tuyo. Revisa tu lista de borradores.'],
+  invalid: ['Este borrador no se puede abrir', 'Se guardó con un formato que esta versión no reconoce. Puedes eliminarlo.'],
+  source_missing: ['La cotización original ya no existe', 'Este borrador era una edición de una cotización que se eliminó. Puedes eliminar el borrador.'],
+  source_locked: ['La cotización original ya no se puede editar', 'Fue contratada o cancelada después de guardar este borrador. Puedes eliminar el borrador.'],
+}
+
+function ResumeNotice({ resume, onRetry }) {
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  // El id se calcula aquí, de forma segura: sin borrador (p. ej. «no existe») resume.draft es undefined, y el compilador de React lee las rutas de propiedades de un cierre al renderizar.
+  const draftId = resume.draft ? resume.draft.id : null
+  async function remove() {
+    if (!draftId) return
+    setBusy(true); setErr('')
+    const r = await createDraftApi().deleteDraft(draftId)
+    if (r.ok) { forgetPublished(draftId); router.push('/cotizador/borradores'); return }
+    setBusy(false); setErr(r.message || 'No se pudo eliminar.')
+  }
+  if (resume.kind === 'error') {
+    return (
+      <div className="dn-qpage" data-testid="resume-error">
+        <h2 className="pagetitle">No se pudo abrir el borrador</h2>
+        <div className="pagesub">{resume.message}</div>
+        <button type="button" className="dn-h-btn dn-h-primary" onClick={onRetry}>Reintentar</button>{' '}
+        <Link href="/cotizador/borradores" className="dn-h-btn">Volver a Borradores</Link>
+      </div>
+    )
+  }
+  const published = resume.kind === 'published'
+  const [title, text] = published
+    ? ['Este borrador ya se publicó', `${resume.folio ? `Se publicó como ${resume.folio}. ` : ''}Para no crear otra cotización por accidente, ya no se puede reanudar. Puedes eliminar el borrador.`]
+    : RESUME_TEXT[resume.kind]
+  return (
+    <div className="dn-qpage" data-testid={`resume-${resume.kind}`}>
+      <h2 className="pagetitle">{title}</h2>
+      <div className="pagesub">{text}</div>
+      {err && <div className="fielderr" role="alert">{err}</div>}
+      <div className="dn-q-resume-actions">
+        {resume.kind !== 'notfound' && <button type="button" className="dn-h-btn dn-h-danger" disabled={busy} onClick={remove}>{busy ? 'Eliminando…' : 'Eliminar borrador'}</button>}
+        <Link href="/cotizador/borradores" className="dn-h-btn">Volver a Borradores</Link>
+        {published && <Link href="/historial" className="dn-h-btn">Ver Mis cotizaciones</Link>}
+      </div>
+    </div>
+  )
+}
+
 function CotizarInner() {
   const router = useRouter()
   const params = useSearchParams()
   const editId = params.get('edit')
+  const borradorId = params.get('borrador')
   const clientIdParam = params.get('client')
   const tipoParam = parseQuoteTypeParam(params.get('tipo')) // N3-A: solo valores existentes; se ignora en ediciones
 
   const [config, setConfig] = useState(null)
   const [editingRec, setEditingRec] = useState(null)
+  const [resume, setResume] = useState(null)
   const [ready, setReady] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -1192,7 +1471,10 @@ function CotizarInner() {
       const { data: cfg } = await supabase.from('app_config').select('*').eq('id', 1).single()
       if (!active) return
       setConfig(cfg)
-      if (editId) {
+      if (borradorId) {
+        const r = await resolveResume(borradorId)
+        if (active) setResume(r)
+      } else if (editId) {
         const { data: rec } = await supabase.from('quotes').select('*').eq('id', editId).single()
         if (active) setEditingRec(rec || null)
       }
@@ -1200,9 +1482,22 @@ function CotizarInner() {
     }
     load()
     return () => { active = false }
-  }, [editId])
+  }, [editId, borradorId, attempt])
 
   if (!ready || !config) return <div>Cargando…</div>
+
+  if (borradorId) {
+    if (!resume) return <div>Cargando…</div>
+    if (resume.kind !== 'ok') return <ResumeNotice resume={resume} onRetry={() => { setReady(false); setResume(null); setAttempt((n) => n + 1) }} />
+    const d = resume.draft
+    return (
+      <NewQuoteForm
+        key={'borrador-' + d.id} editingRec={resume.source} linkedRow={resume.linked} reservedQuoteId={resume.reservedId} config={config} clientIdParam={null} router={router}
+        initialType={resume.form.draft.quoteType || ''}
+        draftRec={{ id: d.id, version: d.version, base_content_revision: d.base_content_revision, baseChanged: resume.baseChanged, updated_at: d.updated_at, form: resume.form }}
+      />
+    )
+  }
 
   // N2 (menú Donnie): «Cotizador» / «Nueva cotización» desde una edición cambia la URL a /cotizar sin desmontar esta pantalla; sin esto el estado `editingRec`
   // quedaba pegado y el formulario seguía mostrando (y guardando sobre) la cotización editada. Sin ?edit= no hay cotización en edición, y el formulario
