@@ -98,7 +98,7 @@ export default function ActionMenu({ label, title, items, disabled, closeSignal 
             )}
             {shown.map((it) => (
               <button
-                key={it.key} type="button" role="menuitem" tabIndex={-1} disabled={it.disabled}
+                key={it.key} type="button" role="menuitem" tabIndex={-1} disabled={it.disabled} title={it.title}
                 aria-haspopup={it.children ? 'menu' : undefined}
                 className={`dn-amenu-item${it.danger ? ' dn-danger' : ''}`}
                 onClick={() => choose(it)}

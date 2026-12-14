@@ -58,7 +58,7 @@
 .dn-q-totals .ticket-line .muted{ color:#8FB0FF; }
 .dn-q-totals .ticket-line > span:last-child{ color:#fff; font-weight:650; }
 /* importes muy grandes: se parten en lugar de recortarse (el panel recorta lo que desborda) */
-.dn-q .dn-q-totals .ticket-line > span:last-child{ white-space:normal; overflow-wrap:anywhere; max-width:62%; text-align:right; }
+.dn-q .dn-q-totals .ticket-line > span:last-child{ max-width:none; text-align:right; } /* la cifra no se parte: ver donnie.css (Totales) */
 .dn-q-totals .ticket-totals{ border-top:1px dashed rgba(255,255,255,.2); padding:14px 22px 22px; }
 .dn-q .dn-q-totals .trow{ color:#B7C1CE; font-size:14px; padding:5px 0; }
 .dn-q .dn-q-totals .trow > span:last-child{ color:#fff; font-weight:650; }
@@ -68,7 +68,7 @@
   background:rgba(45,104,250,.18); border:1px solid rgba(45,104,250,.6); border-radius:18px; font-family:inherit;
 }
 .dn-q .dn-q-totals .trow.total > span:first-child{ font-size:12px; font-weight:800; letter-spacing:1.6px; text-transform:uppercase; color:#8FB0FF; }
-.dn-q .dn-q-totals .trow.total > span:last-child{ font-size:clamp(28px, 2.6vw, 36px); font-weight:800; letter-spacing:-.8px; line-height:1.05; color:#fff; text-align:left; max-width:100%; }
+.dn-q .dn-q-totals .trow.total > span:last-child{ font-size:clamp(28px, 2.6vw, 36px); font-weight:800; letter-spacing:-.8px; line-height:1.05; color:#fff; text-align:left; max-width:100%; white-space:nowrap; }
 .dn-q .dn-q-totals .trow.total::after{ content:""; display:block; width:44px; height:4px; border-radius:4px; background:var(--dn-orange); margin-top:8px; }
 
 /* ---------- Modales: icono, título, mensaje y botones centrados (eliminar borrador, vaciar todo, salir del formulario) ---------- */

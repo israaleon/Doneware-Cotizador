@@ -3,7 +3,12 @@
 import { useEffect, useMemo, useRef, useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
-import { fmt, calcTotals, validateQuote } from '@/lib/calc'
+import { fmt } from '@/lib/calc'
+import {
+  USD_HINT, formatMoney, formatMxnCode, formatRate, parseRate, suggestUsd, calcDocumentTotals, toDocumentDraft,
+  formStateFromRow, currencyColumns, countUsdEdits, hasUsdPrice, hasUsdDiscount, withoutUsdPrice, withoutUsdDiscount,
+  switchDiscountType, pesoReferences, checkUsdPublishing, USD_DISABLED_MESSAGE, USD_CHECK_ERROR,
+} from '@/lib/currency'
 import { nextFolio } from '@/lib/folio'
 import { triggerPdfDownload } from '@/lib/pdf'
 import { findOrCreateClient, searchClients } from '@/lib/clients'
@@ -19,6 +24,10 @@ import {
 import { publishQuoteRevision } from '@/lib/quotePublication'
 import { initialServiceAddress, resolveServiceAddress as resolveServiceAddressFor, serviceAddressAfterClientChange } from '@/lib/serviceAddress'
 import { canEditQuote } from '@/lib/quoteLifecycle'
+import { computeValidUntilMX } from '@/lib/quoteRevision'
+import { validateQuoteForm } from '@/lib/quoteFormValidation'
+import { quotePdfFilename, renewalOf, extendsValidity } from '@/lib/quoteRenewalInfo'
+import { isExpiredOffer, validDaysForNewValidity, formatYmdEs, addDaysYmd, fetchServerToday, instantOfDay, todayMX } from '@/lib/quoteValidity'
 import { registerUnsavedGuard, registerLeaveInterceptor } from '@/lib/unsavedGuard'
 import { createDraftApi, createDraftSaver, buildPayload, readPayload, byteSize, DRAFT_MAX_BYTES, forgetPublished, wasPublishedHere, finishDraftAfterPublish, decideResume, ensureDraftQuoteRow } from '@/lib/quoteDrafts'
 import DonnieModal from '@/components/DonnieModal'
@@ -28,10 +37,13 @@ import { quoteTypeChangeEffects, quoteTypeLabel } from '@/lib/quoteTypeChange'
 import { addCatalogProduct, duplicateCatalogProducts, summarizeText } from '@/lib/quoteLines'
 import GuardedLink from '@/components/GuardedLink'
 import DonnieIcon, { DonnieTrash } from '@/components/DonnieIcon'
+import { languageColumns } from '@/lib/docTranslations'
 
 // Campos opcionales que, si quedan vacíos, generan una advertencia (no un
 // bloqueo) antes de guardar. Compartido por ambos formularios: solo lee
 // draft.client/draft.notes, que existen en las dos formas de draft.
+const FX_PROMPT = 'Define el tipo de cambio para convertir los precios a USD'
+
 const OPTIONAL_FIELDS = [
   { get: (d) => d.client.phone, label: 'Teléfono del cliente' },
   { get: (d) => d.client.email, label: 'Correo del cliente' },
@@ -63,6 +75,8 @@ function newDraft(config, initialType = '') {
     quoteType: initialType, // N3-A: la pantalla de selección abre el formulario con ?tipo=; sin él (o en ediciones) no cambia nada
     client: { name: '', phone: '', email: '', address: '' },
     items: [],
+    currency: 'MXN', // N3-C.3
+    fxRate: '', // «1 USD = X MXN»: vacío hasta que la persona lo capture
     discountType: 'percent',
     discountValue: 0,
     notes: '',
@@ -92,8 +106,29 @@ function computeDirty(draft, baseline, touched) {
 
 function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, draftRec = null, linkedRow = null, reservedQuoteId = null }) {
   const [draft, setDraft] = useState(null)
-  const [errors, setErrors] = useState({})
+  // Validación: tras el primer intento de guardar los errores se recalculan en cada render (se actualizan al corregir, sin tocar lo capturado).
+  const [attempted, setAttempted] = useState(false)
+  const [focusReq, setFocusReq] = useState(null) // { key, n }: campo al que hay que desplazarse y enfocar
+  const rootRef = useRef(null)
+  const saveFailRef = useRef(null)
+  const [saveFailure, setSaveFailure] = useState('') // fallo al guardar/publicar (no es un error de los campos)
   const [saving, setSaving] = useState(false)
+  const [serverToday, setServerToday] = useState(() => todayMX()) // «hoy» de la base (Ciudad de México); base de toda vigencia nueva
+  const [summaryTick, setSummaryTick] = useState(0) // cada intento de guardar con errores lleva la pantalla y el foco al resumen
+  const summaryRef = useRef(null)
+  useEffect(() => {
+    if (!editingRec) return undefined
+    let alive = true
+    fetchServerToday((name) => supabase.rpc(name)).then((r) => { if (alive) setServerToday(r.today) })
+    return () => { alive = false }
+  }, [editingRec])
+  // N3-C.3 — USD: interruptor de contingencia ('unknown' | 'enabled' | 'disabled') y revisión de textos antes de publicar ({ config }).
+  const [usdGate, setUsdGate] = useState('unknown')
+  const [textReview, setTextReview] = useState(null)
+  // Al elegir USD con conceptos y sin tasa válida: cada cambio de este contador lleva la vista al campo «1 USD = X MXN» y lo enfoca.
+  const [fxFocusTick, setFxFocusTick] = useState(0)
+  const fxInputRef = useRef(null)
+  const [reviewing, setReviewing] = useState(false)
   // Fase 6.7C-1 — fila real sobre la que se publica: la que se abrió a editar,
   // o la recién creada (para reintentar la publicación sin duplicar). Su
   // content_revision es la revisión BASE del CAS.
@@ -231,13 +266,17 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
       }
 
       if (editingRec) {
-        const normalizedItems = (editingRec.items || []).map(normalizeItem)
+        const saved = formStateFromRow(editingRec) // N3-C.3: en USD separa el precio MXN del precio en dólares publicado
+        const normalizedItems = saved.items // el formulario es solo en español; el inglés publicado queda en la revisión y se reutiliza al guardar si el original no cambió
         setLoadedDraft({
           quoteType: editingRec.quote_type || '',
           client: { name: editingRec.client_name || '', phone: editingRec.client_phone || '', email: editingRec.client_email || '', address: editingRec.client_address || '' },
           items: normalizedItems,
+          currency: saved.currency,
+          fxRate: saved.fxRate,
           discountType: editingRec.discount_type,
-          discountValue: editingRec.discount_value,
+          discountValue: saved.discountValue,
+          ...(saved.discountValueUsd !== undefined ? { discountValueUsd: saved.discountValueUsd } : {}),
           notes: editingRec.notes || '',
           validDays: editingRec.valid_days,
           installTimeValue: editingRec.install_time_value ?? '',
@@ -450,6 +489,48 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
     if (computeDirty(latestRef.current.draft, baselineRef.current, serviceAddressTouchedRef.current)) ensureSentinel()
   })
 
+  // N3-C.3: solo una cotización en USD consulta el interruptor de contingencia (en MXN no hay ninguna llamada nueva).
+  const draftIsUsd = draft?.currency === 'USD'
+  // Solo toca el DOM (desplazar y enfocar), sin cambiar estado. Con «reducir movimiento» el desplazamiento es inmediato. Centrar deja el campo
+  // libre de la barra superior fija (móvil) y de la barra inferior.
+  useEffect(() => {
+    const el = fxInputRef.current
+    if (!fxFocusTick || !el) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+    el.focus({ preventScroll: true })
+  }, [fxFocusTick])
+  // Desplaza y enfoca un campo inválido. Si está deshabilitado (precio en USD sin tasa) se va al campo que lo desbloquea.
+  useEffect(() => {
+    const root = rootRef.current
+    if (!focusReq || !root) return
+    const find = (key) => {
+      const el = root.querySelector('[data-vf="' + key + '"]')
+      if (!el) return null
+      if (el.matches('input,select,textarea,button')) return el
+      return el.querySelector('input:not([type="radio"]),select') || el.querySelector('input:checked') || el.querySelector('input,button')
+    }
+    let target = find(focusReq.key)
+    if (!target || target.disabled) target = find('fx') || target
+    if (!target) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+    target.focus({ preventScroll: true })
+  }, [focusReq])
+  useEffect(() => {
+    const el = summaryRef.current
+    if (!summaryTick || !el) return
+    el.scrollIntoView({ block: 'start' })
+    el.focus({ preventScroll: true })
+  }, [summaryTick])
+  useEffect(() => { if (saveFailure && saveFailRef.current) saveFailRef.current.scrollIntoView({ block: 'nearest' }) }, [saveFailure])
+  useEffect(() => {
+    if (!draftIsUsd) return undefined
+    let active = true
+    checkUsdPublishing((name) => supabase.rpc(name)).then((gate) => { if (active) setUsdGate(gate) })
+    return () => { active = false }
+  }, [draftIsUsd])
+
   if (!draft || !config) return <div>Cargando…</div>
 
   // requires_service se deriva en cada render — nunca se sincroniza vía
@@ -459,8 +540,20 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
     ? draft.requiresServiceManual
     : computeRequiresServiceSuggestion(draft.quoteType, draft.items)
 
-  const totals = calcTotals(draft.items, draft.discountType, draft.discountValue, config.apply_iva, config.iva_rate)
+  // N3-C.3: lo que se muestra y se guarda está en la moneda del documento (doc); el formulario conserva sus dos casillas.
+  const doc = toDocumentDraft(draft)
+  const usd = doc.currency === 'USD'
+  const rate = parseRate(draft.fxRate)
+  const noRate = usd && !rate.ok // sin tasa válida no se muestra ningún importe en dólares
+  const needsRate = noRate && draft.items.length > 0 // hay conceptos que convertir y falta la tasa
+  const totals = calcDocumentTotals(doc.items, draft.discountType, doc.discountValue, config.apply_iva, config.iva_rate, doc.currency)
+  const money = (v) => (noRate ? '—' : formatMoney(v, doc.currency))
+  const usdEdits = countUsdEdits(draft)
+  const usdDiscount = usd && draft.discountType === 'amount'
   const displayFolio = editingRec ? editingRec.folio : (baseRow ? baseRow.folio : (previewFolio || '…'))
+  // Idioma del documento: ya no se elige ni se traduce (la traducción automática quedó diferida). Toda versión nueva sale en español, en MXN o en USD;
+  // una cotización histórica publicada en inglés se conserva tal cual y su nueva versión sale en español.
+  const prevInEnglish = baseRow?.doc_lang === 'en'
 
   // ---------- Cliente ----------
   function updateClient(field, value) {
@@ -583,6 +676,32 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
       return { ...d, items }
     })
   }
+  // ---------- N3-C.3: moneda ----------
+  // Cambiar de moneda o de tasa no modifica ningún precio guardado en el formulario: solo cambia lo que se calcula y se muestra.
+  function setCurrency(currency) {
+    setDraft((d) => ({ ...d, currency }))
+    // Con conceptos capturados y sin tasa válida no se convierte nada ni se completa la tasa: se pide y se lleva a la persona al campo.
+    const needsRate = currency === 'USD' && draft.items.length > 0 && !parseRate(draft.fxRate).ok
+    setAnnounce(`Moneda de la cotización: ${currency}${needsRate ? `. ${FX_PROMPT}` : ''}`)
+    if (needsRate) setFxFocusTick((n) => n + 1)
+  }
+  function applySuggestedPrice(idx) {
+    setDraft((d) => {
+      const items = d.items.slice()
+      items[idx] = withoutUsdPrice(items[idx])
+      return { ...d, items }
+    })
+  }
+  function changeDiscountType(discountType) {
+    // Cada tipo conserva su valor (porcentaje, monto MXN y monto USD): cambiar de tipo no borra ni reinterpreta ninguno.
+    setDraft((d) => switchDiscountType(d, discountType))
+  }
+  function changeDiscountValue(value) {
+    setDraft((d) => (d.currency === 'USD' && d.discountType === 'amount' ? { ...d, discountValueUsd: value } : { ...d, discountValue: value }))
+  }
+  function applySuggestedDiscount() {
+    setDraft(withoutUsdDiscount)
+  }
   function removeItem(idx) {
     setDraft((d) => ({ ...d, items: d.items.filter((_, i) => i !== idx) }))
     setDupNotice('')
@@ -641,7 +760,6 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
   }
   function applyTypeChange(to, notes) {
     setDraft((d) => ({ ...d, quoteType: to }))
-    setErrors((e) => (e.quoteType ? { ...e, quoteType: undefined } : e))
     setTypePending(null)
     setTypePanelOpen(false)
     setTypeNotice(`Tipo de cotización: ${quoteTypeLabel(to)}. Se conservaron el cliente, los conceptos, las condiciones y las notas.` + (notes && notes.length ? ' ' + notes.map((n) => n.text).join(' ') : ''))
@@ -655,17 +773,29 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
     })
   }
 
+  // Todas las reglas aplicables, juntas (lib/quoteFormValidation.js).
+  function runValidation() {
+    const resolved = requiresService ? resolveServiceAddress() : null
+    return validateQuoteForm({
+      draft, isNew: !editingRec, requiresService, serviceAddress: resolved ? resolved.address : '', servicePending: !!serviceAddressPending,
+      validityRow: editingRec || baseRow,
+      editing: !!editingRec, renewing, renewDays, today: serverToday, now: instantOfDay(serverToday),
+    })
+  }
+  function focusField(key) { setFocusReq((f) => ({ key, n: (f ? f.n : 0) + 1 })) }
+  // Fallo al guardar/publicar: se conserva el aviso de siempre y además queda visible en la página, aparte de los errores de los campos.
+  function failSave(message) { setSaveFailure(message); alert(message) }
+
   async function handleSubmit() {
-    const { errors: errs, hasErrors } = validateQuote(draft)
-    if (!editingRec && !draft.quoteType) errs.quoteType = 'Elige el tipo de cotización.'
-    if (requiresService) {
-      const resolved = resolveServiceAddress()
-      if (serviceAddressPending) errs.serviceAddress = 'Confirma la dirección de servicio: la guardada pertenecía al cliente anterior o no se sabe de quién era (ver el aviso).'
-      else if (!resolved.address || !resolved.address.trim()) errs.serviceAddress = 'Indica la dirección donde se realizará el servicio.'
+    const check = runValidation()
+    setAttempted(true)
+    setSaveFailure('')
+    if (check.list.length) {
+      setAnnounce(check.list.length === 1 ? 'Hay 1 dato por corregir antes de guardar.' : `Hay ${check.list.length} datos por corregir antes de guardar.`)
+      if (check.errors.quoteType) setTypePanelOpen(true) // el dato está dentro de un panel cerrado: se abre
+      setSummaryTick((n) => n + 1)
+      return
     }
-    const blocked = hasErrors || !!errs.quoteType || !!errs.serviceAddress
-    setErrors(errs)
-    if (blocked) return
 
     const missing = missingOptionalFields(draft)
     if (missing.length) {
@@ -675,14 +805,73 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
       )
       if (!ok) return
     }
-    await saveQuote()
+    // Una versión vigente en USD nunca pasa a pesos sin que la persona lo confirme.
+    const leavesUsd = draft.currency !== 'USD' && !!baseRow?.content_revision && baseRow.currency === 'USD'
+    if (draft.currency !== 'USD' && (leavesUsd || countUsdEdits(draft) > 0)) {
+      const ok = window.confirm(
+        (leavesUsd ? 'La versión vigente de esta cotización está en dólares (USD). La nueva versión se publicará en pesos (MXN) con los precios en MXN del formulario' : 'La cotización se publicará en pesos (MXN)') +
+        (countUsdEdits(draft) > 0 ? '. Los valores en dólares que escribiste a mano no forman parte de este documento' : '') +
+        (hasUsdDiscount(draft) && !Number(draft.discountValue) ? ' y el descuento en MXN queda en cero' : '') + '.\n\n¿Deseas continuar?'
+      )
+      if (!ok) return
+    }
+    if (renewing) {
+      const ok = window.confirm(
+        `Se publicará una nueva revisión de ${editingRec.folio} con vencimiento el ${formatYmdEs(renewTarget)} (${Number(renewDays)} días desde hoy).` +
+        (expiredEdit ? ` La vigencia anterior venció el ${formatYmdEs(editingRec.valid_until)}.` : ` Reemplaza la vigencia actual (${formatYmdEs(editingRec.valid_until)}).`) +
+        '\n\n¿Publicar?'
+      )
+      if (!ok) return
+    }
+    if (draft.currency === 'USD') { await openTextReview(); return }
+    await saveQuote(config)
   }
 
-  async function saveQuote() {
+  // ---------- N3-C.3: antes de publicar en USD ----------
+  async function checkUsdGate() {
+    const gate = await checkUsdPublishing((name) => supabase.rpc(name))
+    setUsdGate(gate)
+    if (gate !== 'enabled') failSave(gate === 'disabled' ? USD_DISABLED_MESSAGE + ' No se publicó nada y tus datos siguen en el formulario.' : USD_CHECK_ERROR)
+    return gate === 'enabled'
+  }
+  // Se leen los textos VIGENTES de Ajustes (pudieron corregirse en otra pestaña) y se publica con exactamente los que se muestran.
+  async function openTextReview() {
+    setReviewing(true)
+    try {
+      if (!(await checkUsdGate())) return
+      const { data, error } = await supabase.from('app_config').select('terms, terms_by_type, bank_info, bank_info_by_type').eq('id', 1).single()
+      if (error || !data) { failSave('No se pudieron leer los términos y datos de pago vigentes. No se publicó nada; intenta de nuevo.'); return }
+      setTextReview({ config: { ...config, ...data } })
+    } finally {
+      setReviewing(false)
+    }
+  }
+  async function confirmTextReview() {
+    const reviewed = textReview
+    if (!reviewed) return
+    setTextReview(null)
     setSaving(true)
-    const clientId = selectedClientId || await findOrCreateClient(draft.client)
-    const items = draft.items.map(withRecalculatedSubtotal)
-    const t = calcTotals(items, draft.discountType, draft.discountValue, config.apply_iva, config.iva_rate)
+    if (!(await checkUsdGate())) { setSaving(false); return } // pudo deshabilitarse mientras se revisaban los textos
+    await saveQuote(reviewed.config)
+  }
+
+  async function saveQuote(publishConfig) {
+    setSaving(true)
+    let validDays = editingRec ? draft.validDays : Number(draft.validDays)
+    if (renewing) {
+      // La fecha nueva se calcula con el «hoy» del servidor en el momento de guardar.
+      const server = await fetchServerToday((name) => supabase.rpc(name))
+      if (server.today !== serverToday) {
+        setServerToday(server.today); setSaving(false)
+        failSave('La fecha de hoy cambió. Revisa la nueva fecha de vencimiento y guarda otra vez; no se publicó nada.')
+        return
+      }
+      validDays = validDaysForNewValidity(editingRec.created_at, renewTarget, instantOfDay(server.today))
+    }
+    const docDraft = toDocumentDraft(draft)
+    const items = docDraft.currency === 'USD' ? docDraft.items : docDraft.items.map(withRecalculatedSubtotal)
+    const discountValue = docDraft.currency === 'USD' && docDraft.discountValue === '' ? 0 : docDraft.discountValue
+    const t = calcDocumentTotals(items, draft.discountType, discountValue, config.apply_iva, config.iva_rate, docDraft.currency)
     const serviceAddress = requiresService ? resolveServiceAddress() : null
     // Única fuente para el quote_type que se guarda y el que resuelve el
     // snapshot de empresa — nunca deben poder divergir.
@@ -695,7 +884,9 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
       selectedContact: clientContacts.find((c) => c.id === selectedContactId) || null,
       serviceAddress,
     })
-    const companySnapshot = buildCompanySnapshot(config, effectiveQuoteType)
+    const companySnapshot = buildCompanySnapshot(publishConfig, effectiveQuoteType)
+
+    const clientId = selectedClientId || await findOrCreateClient(draft.client)
 
     const payload = {
       client_id: clientId,
@@ -705,9 +896,9 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
       client_address: draft.client.address,
       items,
       discount_type: draft.discountType,
-      discount_value: draft.discountValue,
+      discount_value: discountValue,
       notes: draft.notes,
-      valid_days: draft.validDays,
+      valid_days: validDays,
       install_time_value: draft.installTimeValue === '' ? null : draft.installTimeValue,
       install_time_unit: draft.installTimeValue === '' ? null : draft.installTimeUnit,
       subtotal: t.subtotal,
@@ -744,7 +935,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
           // lifecycle_status es obligatorio para status='cotizacion' desde el CHECK
           // constraint de Fase 2 (quotes_status_lifecycle_check) — el INSERT falla
           // sin él.
-          const { data, error } = await supabase.from('quotes').insert({ ...(qid ? { id: qid } : {}), ...payload, folio, status: 'cotizacion', lifecycle_status: 'cotizacion' }).select().single()
+          const { data, error } = await supabase.from('quotes').insert({ ...(qid ? { id: qid } : {}), ...payload, ...currencyColumns(docDraft, null), ...languageColumns(null), folio, status: 'cotizacion', lifecycle_status: 'cotizacion' }).select().single()
           return { row: data || null, message: error ? error.message : '', duplicate: !!error && error.code === '23505' }
         },
       })
@@ -756,7 +947,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
           already_published: 'La cotización ' + ((ens.row && ens.row.folio) || '') + ' ya se había publicado (desde otro intento o sesión); no se creó otra. Revísala en Mis cotizaciones.',
           create_failed: 'No se pudo guardar: ' + ens.message,
         }[ens.kind]
-        alert(texto)
+        failSave(texto)
         setSaving(false)
         return
       }
@@ -766,7 +957,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
 
     let result
     try {
-      result = await publishQuoteRevision({ row, payload, config })
+      result = await publishQuoteRevision({ row, payload: { ...payload, ...currencyColumns(docDraft, row), ...languageColumns(row) }, config: publishConfig, renew: renewing })
     } catch (e) {
       result = { ok: false, message: 'Error inesperado al publicar: ' + (e && e.message ? e.message : e) + '. Tus cambios siguen en el formulario.' }
     }
@@ -776,11 +967,11 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
       // intento es la fila devuelta, no la que se cargó al abrir el formulario.
       if (result.row) setBaseRow(result.row)
       setSaving(false)
-      alert(result.message + (!editingRec && row ? `\n\nLa cotización ${row.folio} ya fue creada pero NO está publicada; al guardar de nuevo se reintentará la publicación sin crear otra.` : ''))
+      failSave(result.message + (!editingRec && row ? `\n\nLa cotización ${row.folio} ya fue creada pero NO está publicada; al guardar de nuevo se reintentará la publicación sin crear otra.` : ''))
       return
     }
 
-    triggerPdfDownload(result.blob, result.row.folio + '.pdf')
+    triggerPdfDownload(result.blob, quotePdfFilename(result.row)) // la publicación ya está guardada: cancelar esta descarga no la revierte
     // N3-C.2 — si venía de un borrador: lápida local de inmediato, luego se marca como publicado en el servidor y por último se elimina. Si algo falla, el borrador queda
     // como «ya publicado» (no se puede reanudar para publicar otra cotización) y se avisa; la publicación ya está hecha y no se revierte.
     let draftWarning = ''
@@ -796,7 +987,26 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
     router.push('/historial')
   }
 
+  // Vigencia al editar: la fecha publicada se conserva salvo que esté vencida o la persona elija renovar desde hoy.
+  const expiredEdit = !!editingRec && isExpiredOffer(editingRec, instantOfDay(serverToday))
+  const renewing = !!editingRec && (expiredEdit || draft.renewFromToday === true)
+  const renewDays = draft.renewDays ?? String(Number(config?.valid_days) > 0 ? config.valid_days : 15)
+  const renewTarget = renewing ? addDaysYmd(serverToday, renewDays) : null
+  const validityRow = editingRec || baseRow
+  const effectiveValidDays = renewing ? (renewTarget ? validDaysForNewValidity(editingRec.created_at, renewTarget, instantOfDay(serverToday)) : null) : draft.validDays
+
+  const check = attempted ? runValidation() : null
+  const errors = check ? check.errors : {}
+  const errorList = check ? check.list : []
+  const invalid = new Set(errorList.map((e) => e.key))
+  // Marca un control: ancla para el foco y, si está mal, relación accesible con su mensaje.
+  const vf = (key) => ({ 'data-vf': key, ...(invalid.has(key) ? { 'aria-invalid': true, 'aria-describedby': `dn-q-err-${key}` } : {}) })
+  const fieldError = (key, message, extra = {}) => (message ? <div className="fielderr" id={`dn-q-err-${key}`} {...extra}>{message}</div> : null)
   const itemErr = (idx, field) => errors.itemErrors?.[idx]?.[field]
+  const usdOff = usd && usdGate === 'disabled'
+  // Los mismos textos resueltos que irán al documento (buildCompanySnapshot es la única fuente).
+  const reviewTexts = textReview ? buildCompanySnapshot(textReview.config, draft.quoteType || null) : null
+  const pesoMentions = reviewTexts ? pesoReferences(reviewTexts.bank_info, reviewTexts.terms) : []
   const typeLabel = quoteTypeLabel(draft.quoteType)
   const typeCard = QUOTE_TYPE_CARDS.find((c) => c.value === draft.quoteType)
   const lineAmount = (it) => it.subtotal ?? ((it.price || 0) * (it.qty || 0))
@@ -815,27 +1025,29 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
     </button>
   )
 
+  const addrAria = errors.serviceAddress ? { 'aria-describedby': 'dn-q-err-serviceAddress' } : {}
+  const addrInvalid = errors.serviceAddress ? { 'aria-invalid': true, ...addrAria } : {}
   const addressBlock = (
-    <div className="dn-q-addr">
+    <div className={errors.serviceAddress ? 'dn-q-addr is-invalid' : 'dn-q-addr'} data-vf="serviceAddress" role="group" aria-label="Dirección de servicio" {...addrAria}>
       <div className="dn-q-sublabel">Dirección de servicio</div>
       <div className="dn-q-radiolist">
         <label>
-          <input type="radio" checked={serviceAddressOrigin === 'selected_client_address'} onChange={() => setServiceAddressOrigin('selected_client_address')} />
+          <input type="radio" {...addrAria} checked={serviceAddressOrigin === 'selected_client_address'} onChange={() => setServiceAddressOrigin('selected_client_address')} />
           Usar la dirección del cliente seleccionada arriba
         </label>
         {clientAddresses.length > 0 && (
           <label>
-            <input type="radio" checked={serviceAddressOrigin === 'other_client_address'} onChange={() => setServiceAddressOrigin('other_client_address')} />
+            <input type="radio" {...addrAria} checked={serviceAddressOrigin === 'other_client_address'} onChange={() => setServiceAddressOrigin('other_client_address')} />
             Elegir otra dirección registrada del cliente
           </label>
         )}
         <label>
-          <input type="radio" checked={serviceAddressOrigin === 'manual'} onChange={() => setServiceAddressOrigin('manual')} />
+          <input type="radio" {...addrAria} checked={serviceAddressOrigin === 'manual'} onChange={() => setServiceAddressOrigin('manual')} />
           Dirección manual distinta
         </label>
       </div>
       {serviceAddressOrigin === 'other_client_address' && (
-        <select value={serviceOtherAddressId || ''} onChange={(e) => setServiceOtherAddressId(e.target.value)} aria-label="Otra dirección registrada del cliente">
+        <select {...addrInvalid} value={serviceOtherAddressId || ''} onChange={(e) => setServiceOtherAddressId(e.target.value)} aria-label="Otra dirección registrada del cliente">
           <option value="">— elegir dirección —</option>
           {clientAddresses.map((a) => (
             <option key={a.id} value={a.id}>{a.label ? `${a.label} — ` : ''}{a.address}</option>
@@ -843,7 +1055,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
         </select>
       )}
       {serviceAddressOrigin === 'manual' && (
-        <input value={serviceManualAddress} onChange={(e) => setServiceManualAddress(e.target.value)} placeholder="Dirección donde se realizará el servicio" aria-label="Dirección manual de servicio" />
+        <input {...addrInvalid} value={serviceManualAddress} onChange={(e) => setServiceManualAddress(e.target.value)} placeholder="Dirección donde se realizará el servicio" aria-label="Dirección manual de servicio" />
       )}
       {serviceAddressPending && (
         <div className="dn-q-warnbox">
@@ -859,12 +1071,12 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
           )}
         </div>
       )}
-      {errors.serviceAddress && <div className="fielderr">{errors.serviceAddress}</div>}
+      {fieldError('serviceAddress', errors.serviceAddress)}
     </div>
   )
 
   return (
-    <div className="dn-qpage" data-type={draft.quoteType || undefined}>
+    <div className="dn-qpage" data-type={draft.quoteType || undefined} ref={rootRef}>
       <div className="dn-q-top">
         {/* Un borrador reanudado vuelve a la lista de Borradores; crear o editar normal conserva Cotizador. Ambos pasan por el modal de cambios pendientes (GuardedLink). */}
         <GuardedLink href={draftRec ? '/cotizador/borradores' : '/cotizador'} className="dn-h-btn dn-h-sm dn-q-back"><DonnieIcon name="left" />{draftRec ? 'Volver a Borradores' : 'Volver a Cotizador'}</GuardedLink>
@@ -896,6 +1108,17 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
         </div>
       )}
 
+      {errorList.length > 0 && (
+        <div className="dn-q-errsum" data-testid="form-errors" role="group" aria-labelledby="dn-q-errsum-t" tabIndex={-1} ref={summaryRef}>
+          <b id="dn-q-errsum-t">{errorList.length === 1 ? 'Falta corregir 1 dato para guardar' : `Faltan corregir ${errorList.length} datos para guardar`}</b>
+          <ul>
+            {errorList.map((e) => (
+              <li key={e.key}><button type="button" data-key={e.key} onClick={() => focusField(e.key)}><strong>{e.label}:</strong> {e.message}</button></li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="dn-q">
         {/* ---------- Tipo de cotización: icono + tipo actual protagonista + «Cambiar» como botón secundario ---------- */}
         <section className="dn-card dn-q-type" aria-label="Tipo de cotización" onKeyDown={(e) => { if (e.key === 'Escape' && (typePending || typePanelOpen)) { e.stopPropagation(); if (typePending) setTypePending(null); else setTypePanelOpen(false) } }}>
@@ -905,12 +1128,12 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
               <span className="dn-q-typelbl">Tipo de cotización</span>
               <strong className="dn-q-typeval" data-type={draft.quoteType || ''}>{typeLabel || 'Sin elegir'}</strong>
             </div>
-            <button type="button" className="dn-h-btn dn-q-change" aria-expanded={typePanelOpen} aria-controls="dn-q-typepanel"
+            <button type="button" className="dn-h-btn dn-q-change" {...vf('quoteType')} aria-expanded={typePanelOpen} aria-controls="dn-q-typepanel"
               onClick={() => { setTypePending(null); setTypePanelOpen((o) => !o) }}>
               {draft.quoteType ? 'Cambiar' : 'Elegir'}<DonnieIcon name="down" className="dn-q-chev" />
             </button>
           </div>
-          {errors.quoteType && <div className="fielderr">{errors.quoteType}</div>}
+          {fieldError('quoteType', errors.quoteType)}
           {!draft.quoteType && editingRec && (
             <div className="helptext" style={{ marginTop: 8, marginBottom: 0 }}>Esta cotización es anterior a esta clasificación — puedes dejarla sin tipo o elegir uno ahora.</div>
           )}
@@ -981,13 +1204,13 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
             <div className="field" style={{ position: 'relative' }}>
               <label>Nombre / empresa</label>
               <input
-                className={errors.name ? 'input-error' : ''}
+                className={errors.name ? 'input-error' : ''} {...vf('name')}
                 value={draft.client.name}
                 onChange={(e) => { updateClient('name', e.target.value); searchClientSuggestions(e.target.value) }}
                 onBlur={() => setTimeout(() => setClientSuggestions([]), 150)}
                 autoComplete="off"
               />
-              {errors.name && <div className="fielderr">{errors.name}</div>}
+              {fieldError('name', errors.name)}
               {clientSuggestions.length > 0 && (
                 <div className="send-menu-popover" style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 4 }}>
                   {clientSuggestions.map((c) => (
@@ -1000,16 +1223,16 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
             </div>
             <div className="field">
               <label>Teléfono (10 dígitos)</label>
-              <input className={errors.phone ? 'input-error' : ''} maxLength={10} value={draft.client.phone}
+              <input className={errors.phone ? 'input-error' : ''} {...vf('phone')} maxLength={10} value={draft.client.phone}
                 onChange={(e) => updateClient('phone', e.target.value.replace(/\D/g, '').slice(0, 10))} />
-              {errors.phone && <div className="fielderr">{errors.phone}</div>}
+              {fieldError('phone', errors.phone)}
             </div>
           </div>
           <div className="fieldrow">
             <div className="field">
               <label>Correo</label>
-              <input className={errors.email ? 'input-error' : ''} value={draft.client.email} onChange={(e) => updateClient('email', e.target.value)} placeholder="nombre@dominio.com" />
-              {errors.email && <div className="fielderr">{errors.email}</div>}
+              <input className={errors.email ? 'input-error' : ''} {...vf('email')} value={draft.client.email} onChange={(e) => updateClient('email', e.target.value)} placeholder="nombre@dominio.com" />
+              {fieldError('email', errors.email)}
             </div>
             <div className="field">
               <label>Dirección</label>
@@ -1045,6 +1268,51 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
         {/* ---------- Conceptos ---------- */}
         <section className="dn-card dn-q-sec" aria-labelledby="dn-q-h-conceptos">
           <h3 id="dn-q-h-conceptos"><span className="dn-q-ico"><DonnieIcon name="list" /></span>Conceptos</h3>
+
+          {/* N3-C.3: moneda de la cotización y tipo de cambio de captura manual */}
+          <div className="dn-q-block dn-q-currency" aria-labelledby="dn-q-h-moneda">
+            <div className="dn-q-block-head">
+              <h4 id="dn-q-h-moneda">Moneda</h4>
+              <div className="dn-q-modes" role="radiogroup" aria-label="Moneda de la cotización">
+                {['MXN', 'USD'].map((c) => (
+                  <label key={c} className="dn-q-mode"><input type="radio" name="dn-q-currency" value={c} checked={doc.currency === c} onChange={() => setCurrency(c)} /><span>{c}</span></label>
+                ))}
+              </div>
+            </div>
+            {usdOff && (
+              <div className="dn-q-usdoff" role="alert" data-testid="usd-off">
+                <b>{USD_DISABLED_MESSAGE}</b> Puedes revisar y editar este formulario, pero no publicarlo en dólares; nada se convierte a pesos. Para conservar tus cambios, sal con «Cancelar» y elige «Guardar borrador y salir».
+                <button type="button" className="dn-q-more" onClick={() => checkUsdPublishing((name) => supabase.rpc(name)).then(setUsdGate)}>Volver a comprobar</button>
+              </div>
+            )}
+            {usd && (
+              <div className="dn-q-fxbox">
+                <div className="dn-q-fxrow">
+                  <label htmlFor="dn-q-fx">1 USD =</label>
+                  <input id="dn-q-fx" ref={fxInputRef} type="text" inputMode="decimal" autoComplete="off" maxLength={13} value={draft.fxRate}
+                    className={errors.fx || (draft.fxRate && !rate.ok) ? 'input-error' : ''} aria-invalid={!rate.ok} data-vf="fx"
+                    onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, fxRate: v })) }} />
+                  <span>MXN</span>
+                </div>
+                {!rate.ok && (
+                  <div id="dn-q-err-fx" className={errors.fx || draft.fxRate ? 'fielderr' : needsRate ? 'dn-q-fxneed' : 'dn-q-fxnote'} role="status" data-testid="fx-need">
+                    {draft.fxRate ? `${needsRate ? `${FX_PROMPT}. ` : ''}Escribe un número mayor que 0, con punto decimal (hasta 6 decimales).` : (errors.fx || (needsRate ? FX_PROMPT : 'Captura el tipo de cambio para ver los precios en dólares.'))}
+                  </div>
+                )}
+                {rate.ok && <p className="dn-q-fxnote">Captura manual. Los precios en dólares se calculan desde los precios en MXN y puedes editarlos.</p>}
+                {usdEdits > 0 && <p className="dn-q-fxnote" role="status" data-testid="fx-edits">{usdEdits === 1 ? '1 valor en dólares escrito a mano se conserva' : `${usdEdits} valores en dólares escritos a mano se conservan`} aunque cambies la tasa. «Usar sugerido» lo vuelve a calcular.</p>}
+              </div>
+            )}
+          </div>
+
+          {/* El idioma NO se elige ni se traduce: el documento y los mensajes salen en español, en MXN o en USD (la moneda se indica expresamente). */}
+          <p className="dn-q-langnote" data-testid="lang-note" role="note">
+            {prevInEnglish
+              ? 'Esta cotización está publicada en inglés (versión histórica). La nueva versión se publicará en español; la anterior no se modifica.'
+              : draft?.currency === 'USD'
+                ? 'El documento y los mensajes al cliente salen en español. La moneda se identifica expresamente como USD.'
+                : 'En MXN el documento y los mensajes al cliente salen en español.'}
+          </p>
 
           {/* Atajos: Favoritos / + usados (máx. 5, solo título y «+ Añadir») */}
           <div className="dn-q-block dn-q-shortcuts" aria-labelledby="dn-q-h-atajos">
@@ -1129,7 +1397,9 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
                         </button>
                       )}
                     </div>
-                    <span className="dn-q-cprice">{fmt(item.price)}</span>
+                    {usd ? (
+                      <span className="dn-q-cprice"><span className="dn-nb">{noRate ? 'USD —' : formatMoney(suggestUsd(item.price, rate.text), 'USD')}</span><small className="dn-nb">{formatMxnCode(item.price)}</small></span>
+                    ) : <span className="dn-q-cprice">{fmt(item.price)}</span>}
                     <button type="button" className={`dn-q-star ${favoriteIds.has(item.id) ? 'is-fav' : ''}`}
                       title={favoriteIds.has(item.id) ? 'Quitar de favoritos' : 'Marcar como favorito'}
                       aria-label={favoriteIds.has(item.id) ? `Quitar de favoritos: ${item.name}` : `Marcar como favorito: ${item.name}`}
@@ -1148,7 +1418,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
               <h4 id="dn-q-h-agregados">Conceptos de la cotización</h4>
               <span className="dn-q-count">{draft.items.length}</span>
             </div>
-            {errors.items && <div className="fielderr">{errors.items}</div>}
+            {fieldError('items', errors.items)}
             {dupProducts.length > 0 && (
               <div className="dn-q-dupinfo" role="note">
                 Esta cotización ya tenía el mismo producto en varias filas ({dupProducts.map((p) => `«${p.name}» ×${p.count}`).join(', ')}). No se fusionaron; para no cambiarla sin avisar, «Añadir» no modifica esas filas: ajusta la cantidad directamente.
@@ -1172,7 +1442,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
                         <button type="button" className="dn-q-more" aria-expanded={open} onClick={() => setExpanded((ex) => ({ ...ex, [idx]: !ex[idx] }))}>{label}</button>
                       )
                       const nameField = (rows) => (
-                        <textarea className={itemErr(idx, 'name') ? 'input-error' : ''} rows={rows} value={it.name} placeholder="Descripción del concepto" aria-label={`Descripción del concepto ${idx + 1}`}
+                        <textarea className={itemErr(idx, 'name') ? 'input-error' : ''} {...vf(`items.${idx}.name`)} rows={rows} value={it.name} placeholder="Descripción del concepto" aria-label={`Descripción del concepto ${idx + 1}`}
                           onChange={(e) => updateItem(idx, 'name', e.target.value.replace(/[\r\n]+/g, ' '))} />
                       )
                       if (hasDesc) {
@@ -1201,27 +1471,47 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
                         </>
                       )
                     })()}
-                    {itemErr(idx, 'name') && <div className="fielderr">{itemErr(idx, 'name')}</div>}
+                    {fieldError(`items.${idx}.name`, itemErr(idx, 'name'))}
                   </div>
                   <div className="dn-q-lprice">
-                    <span className="dn-q-lbl">Precio unitario</span>
-                    <input className={itemErr(idx, 'price') ? 'input-error' : ''} type="number" min="0" step="0.01" value={it.price} aria-label={`Precio unitario del concepto ${idx + 1}`}
-                      onChange={(e) => updateItem(idx, 'price', e.target.value === '' ? '' : parseFloat(e.target.value))} />
-                    {itemErr(idx, 'price') && <div className="fielderr">{itemErr(idx, 'price')}</div>}
+                    <span className="dn-q-lbl">{usd ? 'Precio unitario (USD)' : 'Precio unitario'}</span>
+                    <input className={itemErr(idx, 'price') ? 'input-error' : ''} {...vf(`items.${idx}.price`)} type="number" min="0" step="0.01" value={usd ? (noRate ? '' : doc.items[idx].price) : it.price} disabled={noRate} placeholder={noRate ? '—' : undefined}
+                      aria-label={`Precio unitario${usd ? ' en USD' : ''} del concepto ${idx + 1}`}
+                      onChange={(e) => updateItem(idx, usd ? 'price_usd' : 'price', e.target.value === '' ? '' : parseFloat(e.target.value))} />
+                    {fieldError(`items.${idx}.price`, itemErr(idx, 'price'))}
+                    {usd && !noRate && (hasUsdPrice(it) ? (
+                      <div className="dn-q-fxline" data-testid="price-edited">
+                        <span>Editado a mano</span>
+                        {suggestUsd(it.price, rate.text) !== null && (
+                          <button type="button" className="dn-q-more" onClick={() => applySuggestedPrice(idx)} aria-label={`Usar el precio sugerido en el concepto ${idx + 1}`}>Usar sugerido (<span className="dn-nb">{formatMoney(suggestUsd(it.price, rate.text), 'USD')}</span>)</button>
+                        )}
+                      </div>
+                    ) : doc.items[idx].price !== '' ? (
+                      <div className="dn-q-fxline" data-testid="price-suggested">
+                        <span className="dn-q-hint">
+                          <button type="button" className="dn-q-hintbtn" aria-describedby={`dn-q-hint-${idx}`}>Sugerido ⓘ</button>
+                          <span role="tooltip" id={`dn-q-hint-${idx}`} className="dn-q-hinttext">{USD_HINT}</span>
+                        </span>
+                        <span className="dn-nb">{formatMxnCode(it.price)}</span>
+                      </div>
+                    ) : <div className="dn-q-fxline"><span>Sin precio en MXN: escribe el precio en dólares.</span></div>)}
+                    {!usd && hasUsdPrice(it) && (it.price === '' || it.price === null) && (
+                      <div className="dn-q-fxline" data-testid="price-usd-only"><span>Capturado solo en dólares (<span className="dn-nb">{formatMoney(it.price_usd, 'USD')}</span>). Escribe el precio en MXN.</span></div>
+                    )}
                   </div>
                   <div className="dn-q-lqty">
                     <span className="dn-q-lbl">Cantidad</span>
-                    <input className={itemErr(idx, 'qty') ? 'input-error' : ''} type="number" min="1" step="1" value={it.qty} aria-label={`Cantidad del concepto ${idx + 1}`}
+                    <input className={itemErr(idx, 'qty') ? 'input-error' : ''} {...vf(`items.${idx}.qty`)} type="number" min="1" step="1" value={it.qty} aria-label={`Cantidad del concepto ${idx + 1}`}
                       onChange={(e) => updateItem(idx, 'qty', e.target.value === '' ? '' : parseInt(e.target.value))} />
-                    {itemErr(idx, 'qty') && <div className="fielderr">{itemErr(idx, 'qty')}</div>}
+                    {fieldError(`items.${idx}.qty`, itemErr(idx, 'qty'))}
                   </div>
-                  <div className="dn-q-lamt"><span className="dn-q-lbl">Importe</span><span className="dn-q-amt">{fmt(lineAmount(it))}</span></div>
+                  <div className="dn-q-lamt"><span className="dn-q-lbl">Importe</span><span className="dn-q-amt">{usd ? (doc.items[idx].price === '' ? '—' : money(doc.items[idx].subtotal)) : fmt(lineAmount(it))}</span></div>
                   <button type="button" className="dn-q-del" onClick={(e) => removeWithFade(idx, e)} aria-label={`Eliminar el concepto ${idx + 1}`} title="Eliminar concepto"><DonnieTrash /></button>
                 </div>
               ))}
               <div className="dn-q-ghosts" ref={ghostsRef} aria-hidden="true" />
             </div>
-            <button type="button" className="dn-h-btn dn-h-sm dn-q-addmanual" onClick={addBlankItem}><DonnieIcon name="plus" />Agregar concepto manual</button>
+            <button type="button" className="dn-h-btn dn-h-sm dn-q-addmanual" {...vf('items')} onClick={addBlankItem}><DonnieIcon name="plus" />Agregar concepto manual</button>
           </div>
         </section>
 
@@ -1251,22 +1541,72 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
           <div className="fieldrow">
             <div className="field">
               <label>Descuento</label>
-              <select value={draft.discountType} onChange={(e) => setDraft((d) => ({ ...d, discountType: e.target.value }))}>
+              <select value={draft.discountType} onChange={(e) => changeDiscountType(e.target.value)}>
                 <option value="percent">Porcentaje (%)</option>
-                <option value="amount">Monto fijo ($)</option>
+                <option value="amount">{usd ? 'Monto fijo (USD)' : 'Monto fijo ($)'}</option>
               </select>
             </div>
             <div className="field">
               <label>Valor</label>
-              <input className={errors.discount ? 'input-error' : ''} type="number" min="0" step="0.01" value={draft.discountValue}
-                onChange={(e) => setDraft((d) => ({ ...d, discountValue: e.target.value === '' ? '' : parseFloat(e.target.value) }))} />
-              {errors.discount && <div className="fielderr">{errors.discount}</div>}
+              <input className={errors.discount ? 'input-error' : ''} {...vf('discount')} type="number" min="0" step="0.01" aria-label="Valor del descuento"
+                value={usdDiscount ? (noRate ? '' : doc.discountValue) : draft.discountValue} disabled={usdDiscount && noRate}
+                onChange={(e) => changeDiscountValue(e.target.value === '' ? '' : parseFloat(e.target.value))} />
+              {fieldError('discount', errors.discount)}
+              {usdDiscount && !noRate && (hasUsdDiscount(draft) ? (
+                <div className="dn-q-fxline">
+                  <span>Editado a mano</span>
+                  {Number(draft.discountValue) > 0 && <button type="button" className="dn-q-more" onClick={applySuggestedDiscount}>Usar sugerido (<span className="dn-nb">{formatMoney(suggestUsd(draft.discountValue, rate.text), 'USD')}</span>)</button>}
+                </div>
+              ) : Number(draft.discountValue) > 0 && <div className="dn-q-fxline"><span>Calculado desde <span className="dn-nb">{formatMxnCode(draft.discountValue)}</span></span></div>)}
             </div>
           </div>
           <div className="fieldrow">
             <div className="field">
-              <label>Vigencia (días)</label>
-              <input type="number" min="1" value={draft.validDays} onChange={(e) => setDraft((d) => ({ ...d, validDays: parseInt(e.target.value) || 1 }))} />
+              {!editingRec ? (
+                <>
+                  <label htmlFor="dn-q-validdays">Vigencia (días)</label>
+                  <input id="dn-q-validdays" type="number" min="1" inputMode="numeric" value={draft.validDays} data-testid="valid-days" {...vf('validity')} className={errors.validity ? 'input-error' : ''}
+                    onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, validDays: v === '' ? '' : Math.trunc(Number(v)) })) }} />
+                  {validityRow && computeValidUntilMX(validityRow.created_at, draft.validDays) && (
+                    <div className="muted" data-testid="validity-until">Vence el <strong>{formatYmdEs(computeValidUntilMX(validityRow.created_at, draft.validDays))}</strong> (hasta las 24:00, hora de Ciudad de México)</div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <label htmlFor={renewing ? 'dn-q-validdays' : undefined}>{renewing ? 'Nueva vigencia: días desde hoy' : 'Vigencia'}</label>
+                  <div className="muted" data-testid="validity-previous" style={{ marginBottom: 6 }}>
+                    {expiredEdit
+                      ? <>Vigencia anterior: <strong>venció el {formatYmdEs(editingRec.valid_until)}</strong></>
+                      : <>Vigencia actual: hasta el <strong>{formatYmdEs(computeValidUntilMX(editingRec.created_at, draft.validDays))}</strong>{renewing ? '' : ' (se conserva al guardar)'}</>}
+                  </div>
+                  {!renewing && renewalOf(editingRec) && (
+                    <div className="muted" data-testid="validity-renewed" style={{ marginBottom: 6 }}>Ya se renovó antes. Si cambias el contenido sin renovar, la versión se identificará como «Cotización actualizada» y conservará esta fecha.</div>
+                  )}
+                  {!expiredEdit && (
+                    <label className="dn-q-renewopt" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                      <input type="checkbox" data-testid="renew-from-today" checked={draft.renewFromToday === true} onChange={(e) => { const on = e.target.checked; setDraft((d) => ({ ...d, renewFromToday: on })) }} />
+                      <span>Renovar la vigencia desde hoy</span>
+                    </label>
+                  )}
+                  {renewing && (
+                    <>
+                      <input id="dn-q-validdays" type="number" min="1" inputMode="numeric" value={renewDays} data-testid="valid-days" {...vf('validity')} className={errors.validity ? 'input-error' : ''}
+                        onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, renewDays: v })) }} />
+                      <div className="dn-q-more-row" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '6px 0' }}>
+                        {[15, 30, 60].map((n) => (
+                          <button key={n} type="button" className="dn-q-more" data-testid={`validity-quick-${n}`} onClick={() => setDraft((d) => ({ ...d, renewDays: String(n) }))}>{n} días desde hoy</button>
+                        ))}
+                      </div>
+                      <div className="muted" data-testid="validity-until" role="status">
+                        {renewTarget
+                          ? <>Nueva fecha de vencimiento: <strong>{formatYmdEs(renewTarget)}</strong> (hasta las 24:00, hora de Ciudad de México). Al guardar se publicará una <strong>nueva revisión</strong> con esa fecha.{extendsValidity(editingRec.valid_until, renewTarget) ? '' : ' No amplía la vigencia actual, así que no se anunciará como renovada.'}</>
+                          : 'Escribe cuántos días (1 o más) para calcular la nueva fecha.'}
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+              {fieldError('validity', errors.validity, { role: 'alert', 'data-testid': 'validity-error' })}
             </div>
             {showInstallTime && (
               <div className="field">
@@ -1304,7 +1644,8 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
               <div style={{ minWidth: 0 }}>
                 <div className="co">{config.company_name}</div>
                 <div className="meta">
-                  FOLIO {displayFolio} · VIGENCIA {draft.validDays} DÍAS
+                  FOLIO {displayFolio} · {renewing ? (renewTarget ? `VENCE ${formatYmdEs(renewTarget)}` : 'VIGENCIA —') : renewalOf(editingRec) ? `VENCE ${formatYmdEs(editingRec.valid_until)}` : `VIGENCIA ${effectiveValidDays === '' ? '—' : effectiveValidDays} DÍAS`}
+                  {usd && <> · USD{rate.ok ? ` · 1 USD = ${formatRate(rate.value)} MXN` : ''}</>}
                   {showInstallTime && draft.installTimeValue !== '' && draft.installTimeValue != null && (
                     <> · INSTALACIÓN EST. {draft.installTimeValue} {draft.installTimeUnit === 'dias' ? 'DÍAS' : 'HORAS'}</>
                   )}
@@ -1315,15 +1656,15 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
               {draft.items.length ? draft.items.map((it, idx) => (
                 <div className="ticket-line" key={idx}>
                   <span>{it.name || '—'} <span className="muted">×{it.qty || 0}</span></span>
-                  <span>{fmt(lineAmount(it))}</span>
+                  <span>{usd ? (doc.items[idx].price === '' ? '—' : money(doc.items[idx].subtotal)) : fmt(lineAmount(it))}</span>
                 </div>
               )) : <div className="ticket-line"><span className="muted">Sin productos aún</span><span></span></div>}
             </div>
             <div className="ticket-totals">
-              <div className="trow"><span>Subtotal</span><span>{fmt(totals.subtotal)}</span></div>
-              {totals.discount > 0 && <div className="trow trow-discount"><span>Descuento</span><span>-{fmt(totals.discount)}</span></div>}
-              {config.apply_iva && <div className="trow trow-iva"><span>IVA ({config.iva_rate}%)</span><span>{fmt(totals.iva)}</span></div>}
-              <div className="trow total"><span>Total</span><span>{fmt(totals.total)}</span></div>
+              <div className="trow"><span>Subtotal</span><span>{money(totals.subtotal)}</span></div>
+              {totals.discount > 0 && !noRate && <div className="trow trow-discount"><span>Descuento</span><span>-{money(totals.discount)}</span></div>}
+              {config.apply_iva && <div className="trow trow-iva"><span>IVA ({config.iva_rate}%)</span><span>{money(totals.iva)}</span></div>}
+              <div className="trow total"><span>{usd ? 'Total (USD)' : 'Total'}</span><span className={money(totals.total).length > 12 ? 'is-long' : undefined}>{money(totals.total)}</span></div>
             </div>
           </div>
         </section>
@@ -1334,14 +1675,52 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
             <DonnieIcon name="receipt" />
             <span><b>Guardar cotización</b> {editingRec ? 'publica una nueva versión de esta cotización' : 'publica esta versión'} y genera su PDF, que se descarga al terminar. No es un borrador.</span>
           </p>
+          {errorList.length > 0 && (
+            <div className="fielderr dn-q-errfoot" data-testid="form-errors-final">
+              {errorList.length === 1 ? 'Hay 1 dato por corregir, marcado en rojo.' : `Hay ${errorList.length} datos por corregir, marcados en rojo.`}{' '}
+              <button type="button" className="dn-q-more" onClick={() => focusField(errorList[0].key)}>Ir al primero</button>
+            </div>
+          )}
+          {saveFailure && (
+            <div className="dn-q-savefail" role="alert" data-testid="save-failure" ref={saveFailRef}>
+              <b>No se pudo guardar o publicar</b>
+              <p>{saveFailure}</p>
+              <small>No es un error de los campos: lo que capturaste sigue en el formulario.</small>
+            </div>
+          )}
+          {usdOff && <div className="fielderr" data-testid="usd-off-save">{USD_DISABLED_MESSAGE} No se puede guardar esta cotización en USD.</div>}
           <div className="actionsbar">
-            <button type="button" className="dn-h-btn dn-h-primary dn-q-save" disabled={saving || clientLoading} onClick={handleSubmit}>
-              {saving ? 'Guardando…' : clientLoading ? 'Cargando cliente…' : 'Guardar cotización'}
+            <button type="button" className="dn-h-btn dn-h-primary dn-q-save" disabled={saving || clientLoading || reviewing || usdOff} onClick={handleSubmit}>
+              {saving ? 'Guardando…' : clientLoading ? 'Cargando cliente…' : reviewing ? 'Preparando revisión…' : 'Guardar cotización'}
             </button>
             <GuardedLink href="/cotizador" className="dn-h-btn">Cancelar</GuardedLink>
           </div>
         </section>
       </div>
+
+      {/* ---------- N3-C.3: revisión de textos antes de publicar en USD ---------- */}
+      <DonnieModal
+        open={!!textReview} id="dn-usd-texts" icon="receipt" tone="warn" onCancel={() => setTextReview(null)}
+        title="Revisa los textos antes de publicar en USD"
+        actions={<>
+          <button type="button" className="dn-h-btn dn-h-primary" data-testid="usd-confirm" onClick={confirmTextReview}>Sí, publicar con estos textos</button>
+          <button type="button" className="dn-h-btn" data-testid="usd-back" data-autofocus onClick={() => setTextReview(null)}>Volver al formulario</button>
+        </>}
+      >
+        {reviewTexts && (
+          <>
+            <p>El documento llevará exactamente estos textos. Se toman de Ajustes según el tipo de cotización, no según la moneda.</p>
+            {pesoMentions.length > 0 && (
+              <p className="dn-modal-err" role="alert" data-testid="usd-peso-warning">Posible contradicción: la cotización está en dólares y estos textos mencionan pesos o usan «$» sin moneda ({pesoMentions.map((m) => `«${m}»`).join(', ')}). No se cambian ni se convierten solos.</p>
+            )}
+            <h4 className="dn-usd-h">Datos de pago <small>(en el PDF)</small></h4>
+            <div className="dn-usd-text" data-testid="usd-bank" tabIndex={0}>{reviewTexts.bank_info || <i>Sin texto: este apartado saldrá vacío.</i>}</div>
+            <h4 className="dn-usd-h">Términos y condiciones <small>(en el PDF y en la página pública)</small></h4>
+            <div className="dn-usd-text" data-testid="usd-terms" tabIndex={0}>{reviewTexts.terms || <i>Sin texto: este apartado saldrá vacío.</i>}</div>
+            <p>Para corregirlos, <Link href="/configuracion" target="_blank" rel="noopener" data-testid="usd-ajustes">abre Ajustes en otra pestaña</Link>, guarda, regresa aquí y pulsa otra vez «Guardar cotización»: tu formulario no se pierde. Lo que cambies en Ajustes vale para todas las cotizaciones nuevas, también las de pesos.</p>
+          </>
+        )}
+      </DonnieModal>
 
       {/* ---------- Modal de salida (N3-C.2) ---------- */}
       <DonnieModal

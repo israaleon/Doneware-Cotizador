@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
-import { fmt } from '@/lib/calc'
+import { formatMoney, currencyOf } from '@/lib/currency'
 import { triggerPdfDownload, resolveQuoteDownload } from '@/lib/pdf'
 import { defaultRpc, guardedDownload } from '@/lib/linkManagement'
+import { isExpiredOffer, EXPIRED_PDF_BLOCK_MESSAGE } from '@/lib/quoteValidity'
 import { SERVICE_STATUS_LABEL, SERVICE_STATUS_BADGE } from '@/lib/serviceStatus'
 import {
   kindLabel, hasQuoteHistory, deactivateClient, reactivateClient, deleteClientPhysically,
@@ -59,7 +60,7 @@ export default function ClienteDetallePage() {
 
     await Promise.all([loadAddresses(), loadContacts()])
 
-    const { data: qs } = await supabase.from('quotes').select('*').eq('client_id', id).eq('status', 'cotizacion').order('created_at', { ascending: false })
+    const { data: qs } = await supabase.from('quotes').select('*').eq('client_id', id).eq('status', 'cotizacion').order('created_at', { ascending: false }).order('id', { ascending: false })
     setQuotes(qs || [])
 
     const folios = (qs || []).map((q) => q.folio)
@@ -203,8 +204,11 @@ export default function ClienteDetallePage() {
   // nunca se comporte distinto según desde qué pantalla se descargue).
   // P-TOKEN: igual que en Historial, antes de descargar se consulta (solo lectura, AHORA) el vínculo de la versión exacta y, si su enlace está
   // revocado, reemplazado, desconocido o no se pudo consultar, se explica y se pide confirmación (reglas y textos en lib/linkManagement.js).
-  async function downloadPdf(rec) {
-    await guardedDownload({
+  async function downloadPdf(listed) {
+    // Se lee la fila vigente antes de descargar: la lista puede ser anterior a una renovación u otra publicación.
+    const { data: rec, error } = await supabase.from('quotes').select('*').eq('id', listed.id).maybeSingle()
+    if (error || !rec) { alert(`No se pudo confirmar cuál es la versión vigente de ${listed.folio}; no se descargó nada. Intenta de nuevo.`); return }
+    const gd = await guardedDownload({
       rec, rpc: defaultRpc, confirm: (m) => window.confirm(m),
       download: async (r) => {
         const result = await resolveQuoteDownload(r, config)
@@ -213,6 +217,7 @@ export default function ClienteDetallePage() {
         return result
       },
     })
+    if (gd && gd.status === 'blocked_expired') alert(EXPIRED_PDF_BLOCK_MESSAGE)
   }
 
   return (
@@ -381,14 +386,14 @@ export default function ClienteDetallePage() {
                       <div style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>{q.folio}</div>
                       <div className="muted">{new Date(q.created_at).toLocaleDateString('es-MX')}</div>
                     </div>
-                    <div style={{ fontFamily: 'var(--mono)' }}>{fmt(q.total)}</div>
+                    <div style={{ fontFamily: 'var(--mono)' }}>{formatMoney(q.total, currencyOf(q))}</div>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                      <span className={`badge ${q.contracted ? 'rec' : 'cot'}`}>{q.contracted ? 'CONTRATADO' : 'PENDIENTE'}</span>
+                      {isExpiredOffer(q) ? <span className="badge" title="La vigencia terminó; no significa que el cliente la rechazó" data-testid="client-quote-expired">VENCIDA</span> : <span className={`badge ${q.contracted ? 'rec' : 'cot'}`}>{q.contracted ? 'CONTRATADO' : 'PENDIENTE'}</span>}
                       {receipt && <span className="badge rec">RECIBO</span>}
                       {service && <span className={`badge ${SERVICE_STATUS_BADGE[service.status]}`}>{SERVICE_STATUS_LABEL[service.status]}</span>}
                     </div>
                     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                      <button className="btn ghost small" onClick={() => downloadPdf(q)}>PDF</button>
+                      <button className="btn ghost small" disabled={isExpiredOffer(q)} title={isExpiredOffer(q) ? 'Cotización vencida: el PDF no está disponible. Renueva su vigencia en Mis cotizaciones.' : undefined} onClick={() => downloadPdf(q)}>PDF</button>
                     </div>
                   </div>
                 )

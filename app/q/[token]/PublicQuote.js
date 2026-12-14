@@ -5,10 +5,11 @@
 'use client'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import {
-  ACCEPT_TIMEOUT_MS, CONSENT_TEXT_V1, CONSENT_VERSION, ERROR_COOLDOWN_S, GET_TIMEOUT_MS, REVIEWED_TEXT, STALE_LINK_NOTICE,
-  UNKNOWN_CHECK_DELAYS_MS, canSubmit, fieldMessage, flagActive, formatDate, formatDateTime, formatMoney, formatQty, isStaleHint,
+  ACCEPT_TIMEOUT_MS, ERROR_COOLDOWN_S, GET_TIMEOUT_MS,
+  UNKNOWN_CHECK_DELAYS_MS, canSubmit, flagActive, formatDate, formatDateTime, formatMoney, formatQty, formatRate, isStaleHint,
   normalizeAccept, normalizeQuote, sanitizeText,
 } from '@/lib/publicQuoteView'
+import { CONSENT_TEXTS, consentVersionFor, fieldMessageFor, publicText } from '@/lib/publicText'
 import s from './public-quote.module.css'
 
 // ---------------------------------------------------------------------------
@@ -42,7 +43,7 @@ const INITIAL = {
   consent: null,   // { revision, value }: solo vale para esa revisión
   reviewed: null,  // { revision, value }: «He revisado la versión vigente»
   changed: false,  // la revisión cambió durante esta visita: hay que revisar expresamente la nueva
-  notice: null,    // { tone: 'info' | 'warn' | 'error' | 'ok', text }
+  notice: null,    // { tone: 'info' | 'warn' | 'error' | 'ok', key } (key = clave de lib/publicText.js; se traduce al pintar)
   fieldError: '',
   busy: false,
   unknown: 'idle', // 'idle' | 'checking' | 'unconfirmed'
@@ -57,7 +58,7 @@ function reducer(state, a) {
       const v = a.view
       // Un fallo al refrescar no destruye una cotización abierta que ya se estaba mostrando.
       if ((v.kind === 'error' || v.kind === 'ratelimited') && state.view.kind === 'open') {
-        return { ...state, notice: { tone: 'warn', text: v.kind === 'ratelimited' ? 'Demasiadas consultas. Espera unos segundos e inténtalo de nuevo.' : 'No pudimos actualizar la información. Inténtalo de nuevo en unos segundos.' }, retryAt: v.kind === 'ratelimited' ? a.now + v.retryAfter * 1000 : a.now + ERROR_COOLDOWN_S * 1000 }
+        return { ...state, notice: { tone: 'warn', key: v.kind === 'ratelimited' ? 'nRl' : 'nRefresh' }, retryAt: v.kind === 'ratelimited' ? a.now + v.retryAfter * 1000 : a.now + ERROR_COOLDOWN_S * 1000 }
       }
       const revisionChanged = v.kind === 'open' && state.view.kind === 'open' && state.view.revision !== v.revision
       return {
@@ -85,23 +86,23 @@ function reducer(state, a) {
 // ---------------------------------------------------------------------------
 // Presentación
 // ---------------------------------------------------------------------------
-function Brand({ name, token, showLogo, onLogoError }) {
-  const text = name || 'Cotización'
+function Brand({ name, token, showLogo, onLogoError, t }) {
+  const text = name || t.tabTitle
   return (
     <header className={s.brand}>
       {showLogo ? (
         // eslint-disable-next-line @next/next/no-img-element -- logo servido por la propia API (mismo origen, sin optimizador ni terceros)
-        <img className={s.logo} src={apiUrl(token, '/logo')} alt={name ? `Logotipo de ${name}` : 'Logotipo de la empresa'} referrerPolicy="no-referrer" onError={onLogoError} />
+        <img className={s.logo} src={apiUrl(token, '/logo')} alt={name ? t.logoOf(name) : t.logoGeneric} referrerPolicy="no-referrer" onError={onLogoError} />
       ) : null}
       <span className={showLogo ? s.brandNameSub : s.brandName}>{text}</span>
     </header>
   )
 }
 
-function Notice({ notice }) {
+function Notice({ notice, t }) {
   if (!notice) return null
   const cls = notice.tone === 'error' ? s.noticeError : notice.tone === 'warn' ? s.noticeWarn : notice.tone === 'ok' ? s.noticeOk : s.noticeInfo
-  return <div className={`${s.notice} ${cls}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</div>
+  return <div className={`${s.notice} ${cls}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.key ? t[notice.key] : notice.text}</div>
 }
 
 function Row({ label, children }) {
@@ -110,68 +111,81 @@ function Row({ label, children }) {
 }
 
 function QuoteDoc({ doc, view }) {
-  const discountLabel = doc.discountType === 'percent' && doc.discountValue !== null ? `Descuento (${doc.discountValue}%)` : 'Descuento'
-  const installTxt = doc.installTimeValue !== null && doc.installTimeUnit ? `${formatQty(doc.installTimeValue)} ${doc.installTimeUnit}` : ''
+  const lang = doc.lang
+  const t = publicText(lang)
+  const discountLabel = doc.discountType === 'percent' && doc.discountValue !== null ? t.discountPct(doc.discountValue) : t.discount
+  const unitTxt = lang === 'en' ? ({ horas: t.unitHours, dias: t.unitDays, días: t.unitDays }[doc.installTimeUnit] || doc.installTimeUnit) : doc.installTimeUnit
+  const installTxt = doc.installTimeValue !== null && doc.installTimeUnit ? `${formatQty(doc.installTimeValue, lang)} ${unitTxt}` : ''
+  const money = (v) => formatMoney(v, doc.currency, lang)
   return (
     <>
       <section className={s.panel} aria-labelledby="q-resumen">
-        <h2 id="q-resumen" className={s.h2}>Cotización {doc.folio}</h2>
+        <h2 id="q-resumen" className={s.h2}>{t.docTitle(doc.folio)}</h2>
+        {doc.renewal && (
+          <p data-testid="q-renewed" style={{ margin: '0 0 10px', fontSize: 13, opacity: 0.8 }}>
+            <strong>{doc.renewal.renewedOn ? t.updated : t.renewed}</strong> · {doc.renewal.renewedOn
+              ? t.updatedDetail(formatDate(doc.renewal.updatedOn, lang), formatDate(doc.renewal.validUntil, lang), formatDate(doc.renewal.renewedOn, lang))
+              : t.renewedDetail(formatDate(doc.renewal.updatedOn, lang), formatDate(doc.renewal.validUntil, lang))}
+          </p>
+        )}
         <dl className={s.kvgrid}>
-          <Row label="Cliente">{doc.clientName}</Row>
-          <Row label="Fecha">{formatDate(doc.createdAt)}</Row>
-          <Row label="Vigencia">{view.validUntil ? `Hasta el ${formatDate(view.validUntil)}` : ''}</Row>
-          <Row label="Versión">{view.revisionCode}</Row>
-          <Row label="Tiempo estimado">{installTxt}</Row>
-          <Row label="Dirección del servicio">{doc.serviceAddress}</Row>
+          <Row label={t.customer}>{doc.clientName}</Row>
+          <Row label={t.date}>{formatDate(doc.createdAt, lang)}</Row>
+          <Row label={t.validity}>{view.validUntil ? t.validUntil(formatDate(view.validUntil, lang)) : ''}</Row>
+          <Row label={t.version}>{view.revisionCode}</Row>
+          <Row label={t.estimatedTime}>{installTxt}</Row>
+          <Row label={t.serviceAddress}>{doc.serviceAddress}</Row>
+          <Row label={t.currency}>{doc.currency === 'USD' ? t.usdName : ''}</Row>
+          <Row label={t.fxRef}>{doc.currency === 'USD' && formatRate(doc.fxRate, lang) ? `1 USD = ${formatRate(doc.fxRate, lang)} MXN` : ''}</Row>
         </dl>
       </section>
 
       <section className={s.panel} aria-labelledby="q-conceptos">
-        <h2 id="q-conceptos" className={s.h2}>Conceptos</h2>
-        {doc.items.length === 0 ? <p className={s.muted}>Esta cotización no tiene conceptos para mostrar.</p> : (
+        <h2 id="q-conceptos" className={s.h2}>{t.items}</h2>
+        {doc.items.length === 0 ? <p className={s.muted}>{t.noItems}</p> : (
           <table className={s.table}>
-            <thead><tr><th scope="col">Concepto</th><th scope="col" className={s.num}>Cant.</th><th scope="col" className={s.num}>Precio</th><th scope="col" className={s.num}>Importe</th></tr></thead>
+            <thead><tr><th scope="col">{t.item}</th><th scope="col" className={s.num}>{t.qty}</th><th scope="col" className={s.num}>{t.price}</th><th scope="col" className={s.num}>{t.amount}</th></tr></thead>
             <tbody>
               {doc.items.map((it, i) => (
                 <tr key={i}>
-                  <td data-label="Concepto">{it.name}{it.unit ? <span className={s.unit}> · {it.unit}</span> : null}</td>
-                  <td data-label="Cant." className={s.num}>{formatQty(it.qty)}</td>
-                  <td data-label="Precio" className={s.num}>{formatMoney(it.price)}</td>
-                  <td data-label="Importe" className={s.num}>{formatMoney(it.subtotal)}</td>
+                  <td data-label={t.item}>{it.name}{it.unit ? <span className={s.unit}> · {it.unit}</span> : null}</td>
+                  <td data-label={t.qty} className={s.num}>{formatQty(it.qty, lang)}</td>
+                  <td data-label={t.price} className={s.num}>{money(it.price)}</td>
+                  <td data-label={t.amount} className={s.num}>{money(it.subtotal)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
         <dl className={s.totals}>
-          <div><dt>Subtotal</dt><dd>{formatMoney(doc.subtotal)}</dd></div>
-          {doc.discount ? <div><dt>{discountLabel}</dt><dd>− {formatMoney(doc.discount)}</dd></div> : null}
-          {doc.applyIva ? <div><dt>{doc.ivaRate !== null ? `IVA (${doc.ivaRate}%)` : 'IVA'}</dt><dd>{formatMoney(doc.iva)}</dd></div> : null}
-          <div className={s.grand}><dt>Total</dt><dd>{formatMoney(doc.total)}</dd></div>
+          <div><dt>{t.subtotal}</dt><dd>{money(doc.subtotal)}</dd></div>
+          {doc.discount ? <div><dt>{discountLabel}</dt><dd>− {money(doc.discount)}</dd></div> : null}
+          {doc.applyIva ? <div><dt>{doc.ivaRate !== null ? t.vatPct(doc.ivaRate) : t.vat}</dt><dd>{money(doc.iva)}</dd></div> : null}
+          <div className={s.grand}><dt>{doc.currency === 'USD' ? t.totalUsd : t.total}</dt><dd>{money(doc.total)}</dd></div>
         </dl>
       </section>
 
       {doc.notes ? (
         <section className={s.panel} aria-labelledby="q-notas">
-          <h2 id="q-notas" className={s.h2}>Notas</h2>
+          <h2 id="q-notas" className={s.h2}>{t.notes}</h2>
           <p className={s.pre}>{doc.notes}</p>
         </section>
       ) : null}
 
       {doc.company.terms ? (
         <section className={s.panel} aria-labelledby="q-terminos">
-          <h2 id="q-terminos" className={s.h2}>Términos y condiciones</h2>
+          <h2 id="q-terminos" className={s.h2}>{t.terms}</h2>
           <p className={s.pre}>{doc.company.terms}</p>
         </section>
       ) : null}
 
       <section className={s.panel} aria-labelledby="q-empresa">
-        <h2 id="q-empresa" className={s.h2}>{doc.company.name || 'Empresa'}</h2>
+        <h2 id="q-empresa" className={s.h2}>{doc.company.name || t.company}</h2>
         <dl className={s.kvgrid}>
-          <Row label="Teléfono">{doc.company.phone}</Row>
-          <Row label="Correo">{doc.company.email}</Row>
-          <Row label="Dirección">{doc.company.address}</Row>
-          <Row label="Sitio web">{doc.company.website}</Row>
+          <Row label={t.phone}>{doc.company.phone}</Row>
+          <Row label={t.email}>{doc.company.email}</Row>
+          <Row label={t.address}>{doc.company.address}</Row>
+          <Row label={t.website}>{doc.company.website}</Row>
         </dl>
       </section>
     </>
@@ -190,9 +204,9 @@ function StateCard({ title, children, tone }) {
   )
 }
 
-function info(view) {
+function info(view, t) {
   const parts = []
-  if (view.folio) parts.push(`Cotización ${view.folio}`)
+  if (view.folio) parts.push(t.infoQuote(view.folio))
   if (view.companyName) parts.push(view.companyName)
   return parts.length ? <p className={s.muted}>{parts.join(' · ')}</p> : null
 }
@@ -200,7 +214,7 @@ function info(view) {
 // ---------------------------------------------------------------------------
 // Página
 // ---------------------------------------------------------------------------
-export default function PublicQuote({ token, hint }) {
+export default function PublicQuote({ token, hint, hintLang }) {
   const [st, dispatch] = useReducer(reducer, INITIAL)
   const submitRef = useRef(false)  // bloqueo síncrono contra doble clic (antes de que React pinte el botón deshabilitado)
   const aliveRef = useRef(true)
@@ -231,12 +245,16 @@ export default function PublicQuote({ token, hint }) {
 
   const view = st.view
   const open = view.kind === 'open' ? view : null
+  // Idioma de la pantalla: el del documento si ya se cargó (abierta o aceptada); si no, la pista del enlace.
+  const lang = open ? open.lang : (view.kind === 'accepted' && view.doc ? view.lang : (hintLang === 'en' ? 'en' : 'es'))
+  const t = publicText(lang)
   const stale = !!open && isStaleHint(hint, open.revisionCode)
   const needsReview = !!open && (stale || st.changed)
   const consentOn = !!open && flagActive(st.consent, open.revision)
   const reviewedOn = !!open && flagActive(st.reviewed, open.revision)
   const submitOk = canSubmit({ view, name: st.name, consent: st.consent, reviewed: st.reviewed, needsReview, busy: st.busy || st.unknown === 'checking' })
   const cooling = st.retryAt > 0 && remaining > 0
+  useEffect(() => { document.title = t.tabTitle }, [t.tabTitle])
 
   async function refresh() {
     const v = await getQuote(token)
@@ -252,7 +270,7 @@ export default function PublicQuote({ token, hint }) {
   // Tras un resultado no confirmado: SOLO se consulta el estado (GET), un número acotado de veces. Nunca se reenvía accept.
   async function confirmUnknown(manual) {
     dispatch({ type: 'unknown', value: 'checking' })
-    dispatch({ type: 'notice', notice: { tone: 'info', text: 'No pudimos confirmar el resultado. Estamos verificando el estado de tu cotización…' } })
+    dispatch({ type: 'notice', notice: { tone: 'info', key: 'nChecking' } })
     const delays = manual ? [0] : UNKNOWN_CHECK_DELAYS_MS
     for (const d of delays) {
       if (d) await sleep(d)
@@ -273,7 +291,7 @@ export default function PublicQuote({ token, hint }) {
       }
     }
     dispatch({ type: 'unknown', value: 'unconfirmed' })
-    dispatch({ type: 'notice', notice: { tone: 'warn', text: 'Todavía no podemos confirmar si tu aceptación quedó registrada. Puedes verificar el estado otra vez; si sigue sin registrarse, puedes volver a enviarla con seguridad (no se duplica).' } })
+    dispatch({ type: 'notice', notice: { tone: 'warn', key: 'nUnconfirmed' } })
   }
 
   async function handleOutcome(out, usedName) {
@@ -288,15 +306,15 @@ export default function PublicQuote({ token, hint }) {
       }
       case 'quote_changed': {
         const v = await refresh()
-        dispatch({ type: 'notice', notice: { tone: 'warn', text: v.kind === 'open' ? 'La cotización cambió mientras la revisabas. Revisa la versión vigente y vuelve a confirmar para aceptarla.' : 'La cotización cambió. Actualiza la página para ver la versión vigente.' } })
+        dispatch({ type: 'notice', notice: { tone: 'warn', key: v.kind === 'open' ? 'nChangedOpen' : 'nChangedOther' } })
         return
       }
       case 'invalid_input':
-        dispatch({ type: 'fieldError', value: fieldMessage(out.field) })
+        dispatch({ type: 'fieldError', value: fieldMessageFor(out.field, lang) })
         return
       case 'nonce': {
         await refresh()
-        dispatch({ type: 'notice', notice: { tone: 'warn', text: 'El formulario venció. Lo actualizamos: confirma tus datos y vuelve a pulsar «Aceptar cotización».' } })
+        dispatch({ type: 'notice', notice: { tone: 'warn', key: 'nExpired' } })
         return
       }
       case 'terminal': {
@@ -305,18 +323,18 @@ export default function PublicQuote({ token, hint }) {
       }
       case 'ratelimited':
         dispatch({ type: 'retryAt', value: Date.now() + out.retryAfter * 1000 })
-        dispatch({ type: 'notice', notice: { tone: 'warn', text: 'Hiciste demasiados intentos en poco tiempo. Espera un momento antes de volver a intentarlo.' } })
+        dispatch({ type: 'notice', notice: { tone: 'warn', key: 'nManyTries' } })
         return
       case 'rollback':
         dispatch({ type: 'retryAt', value: Date.now() + ERROR_COOLDOWN_S * 1000 })
-        dispatch({ type: 'notice', notice: { tone: 'warn', text: 'El servicio no está disponible en este momento y no se registró tu aceptación. Inténtalo de nuevo en unos segundos.' } })
+        dispatch({ type: 'notice', notice: { tone: 'warn', key: 'nRollback' } })
         return
       case 'unknown':
         await confirmUnknown(false)
         return
       default:
         dispatch({ type: 'retryAt', value: Date.now() + ERROR_COOLDOWN_S * 1000 })
-        dispatch({ type: 'notice', notice: { tone: 'error', text: 'No pudimos procesar la solicitud. Actualiza la página e inténtalo de nuevo.' } })
+        dispatch({ type: 'notice', notice: { tone: 'error', key: 'nGeneric' } })
     }
   }
 
@@ -331,7 +349,7 @@ export default function PublicQuote({ token, hint }) {
       const res = await fetchJson(apiUrl(token, '/accept'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision: open.revision, name: usedName, consent: true, consent_version: open.consentVersion, nonce: open.nonce }),
+        body: JSON.stringify({ revision: open.revision, consent: true, consent_version: open.consentVersion, nonce: open.nonce }),
       }, ACCEPT_TIMEOUT_MS)
       if (aliveRef.current) await handleOutcome(normalizeAccept(res), usedName)
     } finally {
@@ -343,50 +361,50 @@ export default function PublicQuote({ token, hint }) {
   // ----- vistas -----
   let body
   if (view.kind === 'loading') {
-    body = <section className={s.panel}><p role="status" className={s.muted}>Cargando cotización…</p></section>
+    body = <section className={s.panel}><p role="status" className={s.muted}>{t.loading}</p></section>
   } else if (view.kind === 'error' || view.kind === 'ratelimited') {
     body = (
-      <StateCard title={view.kind === 'ratelimited' ? 'Demasiadas consultas' : 'No pudimos cargar la cotización'}>
-        <p>{view.kind === 'ratelimited' ? 'Se hicieron muchas consultas en poco tiempo. Espera unos segundos e inténtalo de nuevo.' : 'Ocurrió un problema al consultar la información. Puedes intentarlo otra vez.'}</p>
-        <button type="button" className={s.btn} onClick={reload} disabled={cooling}>{cooling ? `Reintentar en ${remaining} s` : 'Reintentar'}</button>
+      <StateCard title={view.kind === 'ratelimited' ? t.rlTitle : t.errTitle}>
+        <p>{view.kind === 'ratelimited' ? t.rlText : t.errText}</p>
+        <button type="button" className={s.btn} onClick={reload} disabled={cooling}>{cooling ? t.retryIn(remaining) : t.retry}</button>
       </StateCard>
     )
   } else if (view.kind === 'invalid') {
-    body = <StateCard title="Enlace no válido"><p>Este enlace no es válido o ya no está disponible. Pide a la empresa que te comparta uno nuevo.</p></StateCard>
+    body = <StateCard title={t.invalidTitle}><p>{t.invalidText}</p></StateCard>
   } else if (view.kind === 'unpublished') {
-    body = <StateCard title="Cotización aún no disponible">{info(view)}<p>Esta cotización todavía no está lista para consultarse. Vuelve a intentarlo más tarde o contacta a la empresa.</p></StateCard>
+    body = <StateCard title={t.unpubTitle}>{info(view, t)}<p>{t.unpubText}</p></StateCard>
   } else if (view.kind === 'unavailable') {
-    body = <StateCard title="Cotización no disponible">{info(view)}<p>Por el momento no es posible mostrar ni aceptar esta cotización. Contacta a la empresa para recibir ayuda.</p></StateCard>
+    body = <StateCard title={t.unavTitle}>{info(view, t)}<p>{t.unavText}</p></StateCard>
   } else if (view.kind === 'expired') {
-    body = <StateCard title="Cotización vencida">{info(view)}<p>{view.validUntil ? `Esta cotización estuvo vigente hasta el ${formatDate(view.validUntil)} y ya no se puede aceptar.` : 'Esta cotización ya no está vigente y no se puede aceptar.'} Contacta a la empresa para solicitar una nueva.</p></StateCard>
+    body = <StateCard title={t.expTitle}>{info(view, t)}<p>{view.validUntil ? t.expUntil(formatDate(view.validUntil, lang)) : t.expNoDate}{t.expTail}</p></StateCard>
   } else if (view.kind === 'contracted') {
-    body = <StateCard title="Cotización contratada">{info(view)}<p>Esta cotización ya fue contratada. No necesitas hacer nada más aquí.</p></StateCard>
+    body = <StateCard title={t.contrTitle}>{info(view, t)}<p>{t.contrText}</p></StateCard>
   } else if (view.kind === 'cancelled') {
-    body = <StateCard title="Contratación cancelada">{info(view)}<p>La contratación de esta cotización fue cancelada. Contacta a la empresa si tienes dudas.</p></StateCard>
+    body = <StateCard title={t.cancTitle}>{info(view, t)}<p>{t.cancText}</p></StateCard>
   } else if (view.kind === 'accepted' || st.done) {
     const d = st.done
     const rec = view.kind === 'accepted' ? view : null
-    const when = formatDateTime((rec && rec.acceptedAt) || (d && d.acceptedAt) || '')
+    const when = formatDateTime((rec && rec.acceptedAt) || (d && d.acceptedAt) || '', lang)
     const code = (rec && rec.revisionCode) || (d && d.revisionCode) || ''
     const who = (rec && rec.acceptedByName) || (d && d.name) || ''
     const mismatch = !!d && d.already && d.matches === false
     const docToShow = rec && rec.doc ? rec.doc : (open && d && !d.already ? open.doc : null)
     body = (
       <>
-        <StateCard tone="ok" title={d && d.already ? 'Esta cotización ya había sido aceptada' : 'Cotización aceptada'}>
+        <StateCard tone="ok" title={d && d.already ? t.alreadyAccepted : t.accepted}>
           {mismatch ? (
             <div className={`${s.notice} ${s.noticeWarn}`} role="alert">
-              La versión que estabas viendo <strong>no</strong> es la que se aceptó. Se aceptó la versión {code}. Si tienes dudas, contacta a la empresa.
+              {t.mismatchA}<strong>{t.mismatchB}</strong>{t.mismatchC(code)}
             </div>
           ) : null}
-          {d && d.confirmed ? <p>Confirmamos que tu aceptación quedó registrada.</p> : (d && d.already ? <p>Ya se aceptó la versión {code}.</p> : <p>Registramos tu aceptación. Conserva esta pantalla como referencia.</p>)}
+          {d && d.confirmed ? <p>{t.confirmed}</p> : (d && d.already ? <p>{t.alreadyVersion(code)}</p> : <p>{t.recorded}</p>)}
           <dl className={s.kvgrid}>
-            <Row label="Cotización">{(rec && rec.folio) || (open && open.doc.folio) || ''}</Row>
-            <Row label="Nombre declarado">{who}</Row>
-            <Row label="Fecha de aceptación">{when}</Row>
-            <Row label="Versión aceptada">{code}</Row>
+            <Row label={t.quote}>{(rec && rec.folio) || (open && open.doc.folio) || ''}</Row>
+            {who ? <Row label={t.statedName}>{who}</Row> : null}
+            <Row label={t.acceptedOn}>{when}</Row>
+            <Row label={t.acceptedVersion}>{code}</Row>
           </dl>
-          <p className={s.muted}>El nombre indicado es una declaración de quien aceptó; no es una verificación de identidad.</p>
+          {who ? <p className={s.muted}>{t.nameNote}</p> : null}
         </StateCard>
         {docToShow ? <QuoteDoc doc={docToShow} view={{ validUntil: open ? open.validUntil : '', revisionCode: code }} /> : null}
       </>
@@ -394,39 +412,39 @@ export default function PublicQuote({ token, hint }) {
   } else {
     // open
     const doc = open.doc
-    const supported = open.consentVersion === CONSENT_VERSION
+    const supported = open.consentVersion === consentVersionFor(lang) // 1 = español, 2 = inglés
     body = (
       <>
-        <h1 className={s.srOnly}>Cotización {doc.folio}</h1>
-        {stale ? <div className={`${s.notice} ${s.noticeWarn}`} role="alert">{STALE_LINK_NOTICE}</div> : null}
-        <Notice notice={st.notice} />
+        <h1 className={s.srOnly}>{t.docTitle(doc.folio)}</h1>
+        {stale ? <div className={`${s.notice} ${s.noticeWarn}`} role="alert">{t.stale}</div> : null}
+        <Notice notice={st.notice} t={t} />
         <QuoteDoc doc={doc} view={open} />
         <form className={`${s.panel} ${s.acceptForm}`} onSubmit={onAccept} aria-labelledby="q-aceptar" noValidate>
-          <h2 id="q-aceptar" className={s.h2}>Aceptar cotización</h2>
-          {!supported ? <p className={s.noticeError + ' ' + s.notice} role="alert">Esta cotización no se puede aceptar desde esta página. Contacta a la empresa.</p> : null}
+          <h2 id="q-aceptar" className={s.h2}>{t.accept}</h2>
+          {!supported ? <p className={s.noticeError + ' ' + s.notice} role="alert">{t.unsupported}</p> : null}
           <div className={s.field}>
-            <label htmlFor="q-nombre">Nombre completo de quien acepta</label>
+            <label htmlFor="q-nombre">{t.fullName}</label>
             <input id="q-nombre" name="nombre" type="text" autoComplete="name" maxLength={120} value={st.name} onChange={(e) => dispatch({ type: 'name', value: e.target.value })} aria-describedby="q-nombre-ayuda q-nombre-error" aria-invalid={st.fieldError ? 'true' : 'false'} disabled={st.busy} />
-            <p id="q-nombre-ayuda" className={s.help}>Escribe tu nombre tal como quieres que quede registrado. Es una declaración tuya.</p>
+            <p id="q-nombre-ayuda" className={s.help}>{t.nameHelp}</p>
             <p id="q-nombre-error" className={s.fieldError} role={st.fieldError ? 'alert' : undefined}>{st.fieldError}</p>
           </div>
           {needsReview ? (
             <label className={s.check}>
               <input type="checkbox" checked={reviewedOn} onChange={(e) => dispatch({ type: 'reviewed', revision: open.revision, value: e.target.checked })} disabled={st.busy} />
-              <span>{REVIEWED_TEXT} ({open.revisionCode})</span>
+              <span>{t.reviewed} ({open.revisionCode})</span>
             </label>
           ) : null}
           <label className={s.check}>
             <input type="checkbox" checked={consentOn} onChange={(e) => dispatch({ type: 'consent', revision: open.revision, value: e.target.checked })} disabled={st.busy} />
-            <span>{CONSENT_TEXT_V1}</span>
+            <span>{CONSENT_TEXTS[consentVersionFor(lang)]}</span>
           </label>
           <div className={s.actions}>
             <button type="submit" className={s.btn} disabled={!submitOk || cooling} aria-busy={st.busy ? 'true' : 'false'}>
-              {st.busy || st.unknown === 'checking' ? 'Enviando…' : (cooling ? `Espera ${remaining} s` : 'Aceptar cotización')}
+              {st.busy || st.unknown === 'checking' ? t.sending : (cooling ? t.wait(remaining) : t.accept)}
             </button>
-            {st.unknown === 'unconfirmed' ? <button type="button" className={`${s.btn} ${s.ghost}`} onClick={() => confirmUnknown(true)} disabled={st.busy}>Verificar estado</button> : null}
+            {st.unknown === 'unconfirmed' ? <button type="button" className={`${s.btn} ${s.ghost}`} onClick={() => confirmUnknown(true)} disabled={st.busy}>{t.checkStatus}</button> : null}
           </div>
-          <p className={s.help}>Al aceptar se registra tu nombre declarado, la fecha y la versión de la cotización ({open.revisionCode}).</p>
+          <p className={s.help}>{t.recordsNote(open.revisionCode)}</p>
         </form>
       </>
     )
@@ -435,12 +453,12 @@ export default function PublicQuote({ token, hint }) {
   const brandName = (open && open.doc.company.name) || (view.companyName || '') || (view.kind === 'accepted' && view.doc ? view.doc.company.name : '')
   const showLogo = !!open && open.logo && !st.logoFailed
   return (
-    <div className={s.page}>
+    <div className={s.page} lang={lang}>
       <div className={s.wrap}>
-        <Brand name={brandName} token={token} showLogo={showLogo} onLogoError={() => dispatch({ type: 'logoFailed' })} />
-        {view.kind !== 'open' ? <Notice notice={st.notice} /> : null}
+        <Brand t={t} name={brandName} token={token} showLogo={showLogo} onLogoError={() => dispatch({ type: 'logoFailed' })} />
+        {view.kind !== 'open' ? <Notice notice={st.notice} t={t} /> : null}
         {body}
-        <footer className={s.footer}>Documento de consulta. Si tienes dudas, contacta a la empresa.</footer>
+        <footer className={s.footer}>{t.footer}</footer>
       </div>
     </div>
   )

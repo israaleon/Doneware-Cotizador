@@ -4,11 +4,13 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
-import { fmt, isValidEmail, isValidPhone10 } from '@/lib/calc'
-import { fillTemplate } from '@/lib/templates'
+import { isValidEmail, isValidPhone10 } from '@/lib/calc'
+import { formatMoney, currencyOf } from '@/lib/currency'
+import { fillTemplate, messageTemplates, sendBlock } from '@/lib/templates'
 import { resolveQuoteLink } from '@/lib/quoteLinkClient'
 import { createLinkCache, prefetchLink, linkForSend } from '@/lib/sendLink'
 import { triggerPdfDownload, resolveQuoteDownload } from '@/lib/pdf'
+import { isFrozenReceipt, receiptPdfState } from '@/lib/receiptPdf'
 import { contractQuoteFlow } from '@/lib/quoteContracting'
 import { getHistoricalLogoPath, removePaths } from '@/lib/quoteLogo'
 import { getQuotePdfPath, removeQuoteRevisionFiles } from '@/lib/quotePdfStorage'
@@ -16,14 +18,16 @@ import { describeCleanupPending } from '@/lib/storageVerifiedRemove'
 import { canDeleteQuote } from '@/lib/quoteLifecycle'
 import { groupServicesByQuote, resolveQuoteServiceView, serviceActionHref } from '@/lib/quoteServiceView'
 import {
-  PAGE_SIZES, DEFAULT_PAGE_SIZE, STATE_FILTERS, TYPE_FILTERS, QUOTE_TYPE_FILTERS, quoteTypeOf, COMMERCIAL, stateOf,
+  PAGE_SIZES, DEFAULT_PAGE_SIZE, STATE_FILTERS, TYPE_FILTERS, QUOTE_TYPE_FILTERS, quoteTypeOf, COMMERCIAL, stateOf, commercialStateOf,
   totalPages as pagesFor, clampPage, pageRange, pageWindow, pageWindow3, shortName, buildReceiptsByFolio, filterRecords, recordActions,
 } from '@/lib/historialView'
 import { QUOTE_TYPE_CARDS } from '@/lib/quoteTypes'
 import ActionMenu from '@/components/ActionMenu'
 import DonnieIcon from '@/components/DonnieIcon'
 import LinkManager from '@/components/LinkManager'
-import { defaultRpc, detectLinkCapability, loadLinkStates, canManageLink, canRegenerateLink, guardedDownload } from '@/lib/linkManagement'
+import { defaultRpc, detectLinkCapability, canManageLink, guardedDownload } from '@/lib/linkManagement'
+import { isExpiredOffer, todayMX, EXPIRED_PDF_BLOCK_MESSAGE, EXPIRED_LINK_SHARE_WARNING } from '@/lib/quoteValidity'
+import RenewValidity from '@/components/RenewValidity'
 import {
   loadHistorialData, logHistorialFailures, createLoadTracker,
   HISTORIAL_LOAD_ERROR_MESSAGE, HISTORIAL_REFRESH_ERROR_MESSAGE,
@@ -40,7 +44,6 @@ function BackToCotizador() {
   return <Link href="/cotizador" className="dn-h-btn dn-h-sm dn-h-backc" data-testid="h-back"><DonnieIcon name="left" />Regresar al Cotizador</Link>
 }
 // Estado del enlace del PDF (P-TOKEN): texto corto del chip por estado devuelto por lib/linkManagement.js.
-const LINK_CHIP = { current: ['rec', 'Enlace vigente'], no_active: ['can', 'Enlace revocado'], outdated: ['cot', 'Enlace anterior'], unknown: ['neutral', 'Enlace sin verificar'] }
 
 export default function HistorialPage() {
   const [quotes, setQuotes] = useState([])
@@ -66,7 +69,9 @@ export default function HistorialPage() {
   // si no están disponibles NO se ofrece nada. Los avisos por fila (enlace del PDF revocado / generación anterior / sin verificar) se leen solo para
   // las cotizaciones precontractuales publicadas más recientes.
   const [linkCap, setLinkCap] = useState({ state: 'unknown' })
-  const [linkStates, setLinkStates] = useState({})
+  const [renewingId, setRenewingId] = useState(null)
+  const [nowTick, setNowTick] = useState(() => Date.now()) // la vista «Vencida» se recalcula sola al pasar la medianoche (CDMX) sin recargar
+  useEffect(() => { const id = setInterval(() => setNowTick((prev) => { const n = Date.now(); return todayMX(n) === todayMX(prev) ? prev : n }), 60000); return () => clearInterval(id) }, [])
   const [managingId, setManagingId] = useState(null)
   const linkSeqRef = useRef(0)
   const linkCacheRef = useRef(createLinkCache()) // enlaces de {link} ya pedidos (ver lib/sendLink.js)
@@ -114,7 +119,6 @@ export default function HistorialPage() {
       const cap = await detectLinkCapability(defaultRpc, probe ? probe.id : null)
       if (cancelled || seq !== linkSeqRef.current) return
       setLinkCap(cap)
-      if (cap.state !== 'enabled') setLinkStates({})
     })()
     return () => { cancelled = true }
   }, [loadState, quotes])
@@ -133,21 +137,21 @@ export default function HistorialPage() {
   // Paginación (lib/historialView.js): 1) se filtra TODO lo cargado, 2) se cuenta, 3) se acota la página al rango válido, 4) se rebana. El total que se
   // muestra es el de los resultados filtrados; si lo cargado es un subconjunto de la base (quotesTotal > quotes.length) la pantalla lo avisa.
   const filtered = useMemo(
-    () => filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter, quoteType: quoteTypeFilter }),
-    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter, quoteTypeFilter]
+    () => filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter, quoteType: quoteTypeFilter, now: nowTick }),
+    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter, quoteTypeFilter, nowTick]
   )
   // Contadores de los chips = resultados que mostraría cada chip con el resto de filtros activos (nunca un conteo distinto al de la lista).
   const typeCounts = useMemo(
-    () => Object.fromEntries(TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: f.value, state: stateFilter, quoteType: quoteTypeFilter }).length])),
-    [quotes, receiptsByFolio, searchText, searchDate, stateFilter, quoteTypeFilter]
+    () => Object.fromEntries(TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: f.value, state: stateFilter, quoteType: quoteTypeFilter, now: nowTick }).length])),
+    [quotes, receiptsByFolio, searchText, searchDate, stateFilter, quoteTypeFilter, nowTick]
   )
   const stateCounts = useMemo(
-    () => Object.fromEntries(STATE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: f.value, quoteType: quoteTypeFilter }).length])),
-    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, quoteTypeFilter]
+    () => Object.fromEntries(STATE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: f.value, quoteType: quoteTypeFilter, now: nowTick }).length])),
+    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, quoteTypeFilter, nowTick]
   )
   const quoteTypeCounts = useMemo(
-    () => Object.fromEntries(QUOTE_TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter, quoteType: f.value }).length])),
-    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter]
+    () => Object.fromEntries(QUOTE_TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter, quoteType: f.value, now: nowTick }).length])),
+    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter, nowTick]
   )
   const totalPages = pagesFor(filtered.length, pageSize)
   const curPage = clampPage(page, totalPages)
@@ -167,21 +171,6 @@ export default function HistorialPage() {
   const changeSearch = onFilter(setSearchText), changeDate = onFilter(setSearchDate), changeType = onFilter(setTypeFilter), changeState = onFilter(setStateFilter)
   function changePageSize(n) { resetView(); setPageSize(PAGE_SIZES.includes(n) ? n : DEFAULT_PAGE_SIZE); setPage(1) }
   function clearFilters() { resetView(); setSearchText(''); setSearchDate(''); setTypeFilter('all'); setStateFilter('all'); setQuoteTypeFilter('all'); setPage(1) }
-  // Estado del enlace de cada cotización precontractual publicada de la PÁGINA VISIBLE (una lectura de solo lectura por fila). Mientras no se haya consultado una fila
-  // (otra página, contratadas/canceladas, o una consulta fallida) se muestra «ENLACE NO CONSULTADO»: la ausencia de aviso nunca se presenta como verificada.
-  const visibleLinkRows = pageItems.filter((q) => canManageLink(q) && canRegenerateLink(q))
-  const visibleLinkKey = visibleLinkRows.map((q) => q.id + ':' + q.content_revision).join(',')
-  useEffect(() => {
-    if (loadState !== 'ready' || linkCap.state !== 'enabled') return undefined
-    let cancelled = false
-    ;(async () => {
-      const states = await loadLinkStates(defaultRpc, visibleLinkRows)
-      if (!cancelled) setLinkStates((prev) => ({ ...prev, ...states }))
-    })()
-    return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadState, linkCap.state, visibleLinkKey, quotes])
-
   if (loadState === 'loading') return <div>Cargando…</div>
   if (loadState === 'error') {
     return (
@@ -202,16 +191,38 @@ export default function HistorialPage() {
 
   // P-TOKEN: antes de descargar el PDF de una versión se consulta (solo lectura, AHORA) el vínculo de ESA versión; si su enlace está revocado, fue
   // reemplazado, es desconocido o no se pudo consultar, se explica y se pide confirmación explícita. Nunca crea, regenera ni registra nada.
-  async function downloadPdf(rec) {
-    await guardedDownload({
+  // Antes de descargar o de preparar un envío se lee la fila VIGENTE: la lista puede ser anterior a otra publicación (renovación, otra pestaña u otro equipo).
+  async function freshRow(rec) {
+    try {
+      const { data, error } = await supabase.from('quotes').select('*').eq('id', rec.id).maybeSingle()
+      if (error || !data) return null
+      setQuotes((prev) => prev.map((q) => (q.id === data.id ? data : q)))
+      return data
+    } catch { return null }
+  }
+
+  async function downloadPdf(listed, { afterContract = false } = {}) {
+    const rec = (await freshRow(listed)) || (afterContract ? listed : null)
+    if (!rec) { alert(`No se pudo confirmar cuál es la versión vigente de ${listed.folio}; no se descargó nada. Intenta de nuevo.`); return }
+    const gd = await guardedDownload({
       rec, rpc: defaultRpc, confirm: (m) => window.confirm(m),
       download: async (r) => {
         const result = await resolveQuoteDownload(r, config)
-        if (!result.ok) { alert(result.message); return result }
+        if (!result.ok) {
+          // Recibo con datos congelados: que quede claro que lo que falló es su PDF, no la contratación.
+          // Fallo de logo sin recuperación: el aviso va solo, igual tras contratar que al descargar, y no invita a reintentar.
+          if (result.review) alert(result.message)
+          else if (afterContract) alert(`La aceptación quedó registrada y el recibo ${r.folio} ya existe. No la registres de nuevo.\n\nSu PDF todavía no está listo: ${result.message}\n\nReinténtalo con «Descargar PDF» en ese recibo.`)
+          else alert(isFrozenReceipt(r) ? `${result.message}\n\nEl recibo ${r.folio} sigue registrado.` : result.message)
+          return result
+        }
         triggerPdfDownload(result.blob, result.filename)
+        // PDF confirmado: se refleja en la lista sin recargarla.
+        if (result.receiptPdfPath) setQuotes((prev) => prev.map((q) => (q.id === r.id ? { ...q, receipt_pdf_path: result.receiptPdfPath } : q)))
         return result
       },
     })
+    if (gd && gd.status === 'blocked_expired') alert(EXPIRED_PDF_BLOCK_MESSAGE)
   }
 
   // ---------- Correo: manual (adjuntar tú mismo). Ya NO descarga el PDF de
@@ -223,11 +234,22 @@ export default function HistorialPage() {
   // mientras dura el "gesto" del clic. ----------
   // Fase 6.7 / bloque 6 — {link}: enlace de aceptación en línea. Solo cotizaciones modernas, precontractuales y publicadas (en el resto
   // se omite la línea de {link}); se prepara al abrir «Enviar a» (ver lib/sendLink.js). No se envía nada automáticamente.
-  function quoteTemplates() {
-    return [config.email_subject_template, config.email_body_template, config.whatsapp_template]
+  function quoteTemplates(rec) {
+    const m = messageTemplates(rec, config)
+    return [m.subject, m.body, m.whatsapp]
   }
   function prefetchSendLink(rec) {
-    prefetchLink({ cache: linkCacheRef.current, rec, templates: quoteTemplates(), resolver: resolveQuoteLink })
+    prefetchLink({ cache: linkCacheRef.current, rec, templates: quoteTemplates(rec), resolver: resolveQuoteLink })
+  }
+  // Plantillas del IDIOMA GUARDADO del documento (cotización o recibo). Si faltan en inglés se avisa y se pregunta: nunca se usa el español en silencio.
+  // → { subject, body, whatsapp, rec } con el registro que se usa para rellenar, o null si la persona canceló.
+  function templatesFor(rec) {
+    const m = messageTemplates(rec, config)
+    if (!m.missing.length) return { ...m, rec }
+    const ok = window.confirm('Este documento está en inglés, pero faltan sus plantillas en inglés (' + m.missing.join(', ') + '). Este documento se publicó sin ellas. ¿Preparar este mensaje en español de todos modos?')
+    if (!ok) return null
+    const es = { ...rec, doc_lang: 'es' }
+    return { ...messageTemplates(es, config), rec: es }
   }
   // Devuelve el enlace ('' si no corresponde), false si el usuario canceló, o una Promesa si aún no está listo.
   function sendLinkFor(rec, templates) {
@@ -239,14 +261,18 @@ export default function HistorialPage() {
       alert('Este cliente no cuenta con un correo capturado (o no tiene un formato válido). Edita el registro para agregarlo antes de enviarlo por correo.')
       return
     }
-    const isReceipt = rec.status === 'recibo'
-    const subjectTpl = isReceipt ? config.receipt_email_subject_template : config.email_subject_template
-    const bodyTpl = isReceipt ? config.receipt_email_body_template : config.email_body_template
-    let link = sendLinkFor(rec, [subjectTpl, bodyTpl])
+    // Cancelada: no se prepara nada. Vencida: se advierte y el mensaje informa que venció, sin invitar a aceptar (lib/templates.js).
+    const blocked = sendBlock(rec)
+    if (blocked) { alert(blocked); return }
+    if (isExpiredOffer(rec) && !window.confirm(EXPIRED_LINK_SHARE_WARNING)) return
+    const tpl = templatesFor(rec)
+    if (!tpl) return
+    let link = sendLinkFor(rec, [tpl.subject, tpl.body])
     if (link instanceof Promise) link = await link
     if (link === false) return
-    const subject = fillTemplate(subjectTpl, rec, config, { link })
-    const body = fillTemplate(bodyTpl, rec, config, { link })
+    const subject = fillTemplate(tpl.subject, tpl.rec, config, { link })
+    const body = fillTemplate(tpl.body, tpl.rec, config, { link })
+    if (!body.trim()) { alert('El cuerpo del correo quedó vacío: la plantilla solo contiene el enlace y este documento no tiene enlace disponible. Revisa la plantilla en Ajustes. No se preparó el correo.'); return }
     window.location.href = `mailto:${rec.client_email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
   }
 
@@ -257,12 +283,17 @@ export default function HistorialPage() {
       return
     }
     const digits = rec.client_phone.replace(/\D/g, '')
-    const isReceipt = rec.status === 'recibo'
-    const waTpl = isReceipt ? config.receipt_whatsapp_template : config.whatsapp_template
-    let link = sendLinkFor(rec, [waTpl])
+    const blocked = sendBlock(rec)
+    if (blocked) { alert(blocked); return }
+    if (isExpiredOffer(rec) && !window.confirm(EXPIRED_LINK_SHARE_WARNING)) return
+    const tpl = templatesFor(rec)
+    if (!tpl) return
+    let link = sendLinkFor(rec, [tpl.whatsapp])
     if (link instanceof Promise) link = await link
     if (link === false) return
-    const text = fillTemplate(waTpl, rec, config, { link })
+    const text = fillTemplate(tpl.whatsapp, tpl.rec, config, { link })
+    // Nunca se abre una conversación vacía: si el mensaje quedó sin texto se avisa y no se abre nada.
+    if (!text.trim()) { alert('El mensaje de WhatsApp quedó vacío: la plantilla solo contiene el enlace y este documento no tiene enlace disponible. Revisa la plantilla en Ajustes. No se abrió WhatsApp.'); return }
     window.open(`https://wa.me/52${digits}?text=${encodeURIComponent(text)}`, '_blank')
   }
 
@@ -295,7 +326,8 @@ export default function HistorialPage() {
     // esperado; no hay nada nuevo que descargar.
     if (!data.already_contracted && data.receipt_folio) {
       const { data: recRow } = await supabase.from('quotes').select('*').eq('folio', data.receipt_folio).single()
-      if (recRow) await downloadPdf(recRow) // primera vez que existe este recibo
+      if (recRow) await downloadPdf(recRow, { afterContract: true }) // primera vez que existe este recibo
+      else alert(`La aceptación quedó registrada y se creó el recibo ${data.receipt_folio}, pero no se pudo abrir para preparar su PDF. No la registres de nuevo: descárgalo después desde ese recibo.`)
     }
   }
 
@@ -419,6 +451,7 @@ export default function HistorialPage() {
     if (key === 'email') return sendByEmail(q)
     if (key === 'whatsapp') return sendByWhatsapp(q)
     if (key === 'link') return setManagingId(q.id)
+    if (key === 'renew') return setRenewingId(q.id)
     if (key === 'edit') return router.push(`/cotizar?edit=${q.id}`)
     if (key === 'accept') return contractQuote(q)
     if (key === 'cancel') return cancelContract(q)
@@ -435,7 +468,7 @@ export default function HistorialPage() {
     const services = isReceipt ? [] : (servicesByQuoteId.get(q.id) || [])
     const serviceView = isReceipt ? null : resolveQuoteServiceView(q, services)
     const manageLink = canManageLink(q) && (linkCap.state === 'enabled' || linkCap.state === 'error')
-    const { primary, secondary } = recordActions({ q, isChild, serviceView, caps: { manageLink } })
+    const { primary, secondary } = recordActions({ q, isChild, serviceView, caps: { manageLink }, now: nowTick })
     const contracting = contractingId === q.id
     const cancelling = cancellingId === q.id
     const working = contracting || cancelling
@@ -443,9 +476,9 @@ export default function HistorialPage() {
     const isAccepted = !isReceipt && stateOf(q) === 'contratado'
     const items = secondary.map((a) => {
       if (a.children) {
-        return { key: a.key, label: a.label, onEnter: () => prefetchSendLink(q), children: a.children.map((c) => ({ key: c.key, label: c.label, onSelect: () => runAction(c.key, q, serviceView) })) }
+        return { key: a.key, label: a.label, onEnter: () => { prefetchSendLink(q); freshRow(q).then((r) => { if (r) prefetchSendLink(r) }) }, children: a.children.map((c) => ({ key: c.key, label: c.label, onSelect: () => runAction(c.key, q, serviceView) })) }
       }
-      return { key: a.key, label: a.key === 'cancel' && cancelling ? 'Cancelando…' : a.label, danger: a.danger, disabled: a.key === 'cancel' && cancelling, onSelect: () => runAction(a.key, q, serviceView) }
+      return { key: a.key, label: a.key === 'cancel' && cancelling ? 'Cancelando…' : a.label, danger: a.danger, disabled: a.disabled || (a.key === 'cancel' && cancelling), title: a.hint, onSelect: () => runAction(a.key, q, serviceView) }
     })
     const clientShown = shortName(q.client_name)
     const clientCut = clientShown !== (q.client_name || '')
@@ -453,14 +486,13 @@ export default function HistorialPage() {
     // Nivel intermedio de la tarjeta: tipo de cotización; un recibo se identifica como tal y nombra la cotización a la que pertenece (related_folio).
     const typeLine = isReceipt ? (q.related_folio ? `Recibo de ${q.related_folio}` : 'Recibo') : typeLabel
     const sub = [typeLine, q.client_phone].filter(Boolean).join(' · ')
-    const commercial = COMMERCIAL[stateOf(q)]
+    const stateKey = commercialStateOf(q, nowTick)
+    const commercial = COMMERCIAL[stateKey]
     const serviceChips = []
     if (serviceView) {
       serviceView.badges.slice(1).forEach((b) => serviceChips.push({ text: `Servicio: ${b.text}`, tone: b.tone }))
       if (serviceView.action.kind === 'view_many') serviceChips.push({ text: `${services.length} servicios`, tone: 'neutral' })
     }
-    const ls = linkStates[q.id]
-    const showLink = !isReceipt && linkCap.state === 'enabled' && canManageLink(q)
     return (
       <div className={`dn-h-row${isChild ? ' dn-h-child' : ''}`} key={q.id} data-testid="hist-row" data-folio={q.folio}>
         <div className="dn-h-f">
@@ -481,7 +513,7 @@ export default function HistorialPage() {
           </span>
           <div className="dn-h-ell">
             <div className="dn-h-folio" title={q.folio}>{isChild && <DonnieIcon name="receipt" />}{q.folio}</div>
-            <div className="dn-h-date">{new Date(q.created_at).toLocaleDateString('es-MX')}</div>
+            <div className="dn-h-date">{new Date(q.created_at).toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City' })}</div>
           </div>
         </div>
         <div className="dn-h-c">
@@ -493,19 +525,18 @@ export default function HistorialPage() {
           <div className="dn-h-sub" title={sub}>{sub}</div>
           {typeLine && <div className="dn-h-type">{typeLine}</div>}
         </div>
-        <div className="dn-h-total">{fmt(q.total)}</div>
+        <div className="dn-h-total">{formatMoney(q.total, currencyOf(q))}</div>
         <div className="dn-h-states">
           {isReceipt ? (
-            <span className={`dn-h-chip dn-t-${q.receipt_status === 'cancelado' ? 'can' : 'rec'}`}>{q.receipt_status === 'cancelado' ? 'Recibo cancelado' : 'Recibo'}</span>
+            <>
+              <span className={`dn-h-chip dn-t-${q.receipt_status === 'cancelado' ? 'can' : 'rec'}`}>{q.receipt_status === 'cancelado' ? 'Recibo cancelado' : 'Recibo'}</span>
+              {receiptPdfState(q) === 'pendiente' && <span className="dn-h-chip dn-t-neutral" data-testid="receipt-pdf" title="Sus datos quedaron fijados al aceptar. El archivo PDF se guarda con la primera descarga correcta.">PDF sin guardar</span>}
+              {receiptPdfState(q) === 'sin_logo' && <span className="dn-h-chip dn-t-can" data-testid="receipt-pdf" title="Debe llevar logo y su archivo no estaba disponible al aceptar.">PDF no disponible</span>}
+            </>
           ) : (
             <>
-              <span className={`dn-h-chip dn-t-${commercial.tone}`} data-state={stateOf(q)} title={commercial.hint ? `Estado comercial: ${commercial.hint}` : 'Estado comercial'}>{commercial.label}</span>
+              <span className={`dn-h-chip dn-t-${commercial.tone}`} data-state={stateKey} title={commercial.hint ? `Estado comercial: ${commercial.hint}` : 'Estado comercial'}>{commercial.label}</span>
               {serviceChips.map((c) => <span key={c.text} className={`dn-h-chip dn-t-${c.tone}`} title="Estado del servicio">{c.text}</span>)}
-              {showLink && (
-                !ls || !ls.ok || !LINK_CHIP[ls.state]
-                  ? <span className="dn-h-chip dn-t-neutral" title="El estado del enlace de su PDF no se ha consultado: ábrelo con «Gestionar enlace»." data-testid="link-badge">Enlace no consultado</span>
-                  : <span className={`dn-h-chip dn-t-${LINK_CHIP[ls.state][0]}`} title={`${ls.text} (Consultado al cargar la lista; puede haber cambiado. Al descargar o abrir «Gestionar enlace» se consulta de nuevo.)`} data-testid="link-badge">{LINK_CHIP[ls.state][1]}</span>
-              )}
             </>
           )}
         </div>
@@ -646,6 +677,11 @@ export default function HistorialPage() {
           </nav>
         </>
       )}
+
+      {(() => {
+        const rq = renewingId ? quotes.find((x) => x.id === renewingId) : null
+        return rq ? <RenewValidity key={rq.id} rec={rq} config={config} onClose={() => setRenewingId(null)} onDone={() => load({ afterAction: true })} /> : null
+      })()}
 
       {(() => {
         const mq = managingId ? quotes.find((x) => x.id === managingId) : null

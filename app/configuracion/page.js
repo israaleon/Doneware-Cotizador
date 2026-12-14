@@ -1,5 +1,6 @@
 // app/configuracion/page.js
 'use client'
+import { RENEWAL_TEMPLATE_DEFAULTS } from '@/lib/templates'
 import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
@@ -91,6 +92,12 @@ function cleanByType(obj) {
   return next
 }
 
+const RENEWAL_TEMPLATE_GROUPS = [
+  { prefix: 'renewal_', title: 'Solo se renovó la vigencia' },
+  { prefix: 'renewal_content_', title: 'Se actualizó el contenido y la vigencia' },
+  { prefix: 'renewal_update_', title: 'Renovada antes: se actualizó el contenido sin ampliar la vigencia' },
+]
+
 export default function ConfiguracionPage() {
   const [config, setConfig] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -107,7 +114,6 @@ export default function ConfiguracionPage() {
     setConfig((c) => ({ ...c, [kind]: { ...(c[kind] || {}), [quoteType]: value } }))
   }
   function toggleType(key) { setExpandedTypes((e) => ({ ...e, [key]: !e[key] })) }
-
   async function handleLogoUpload(e) {
     const file = e.target.files[0]
     if (!file) return
@@ -184,8 +190,8 @@ export default function ConfiguracionPage() {
           <textarea value={config.bank_info || ''} onChange={(e) => set('bank_info', e.target.value)} />
         </div>
         <div className="helptext" style={{ marginBottom: 0 }}>
-          Los datos de pago ahora se muestran en el PDF de la <strong>cotización</strong> (para que el cliente sepa cómo pagar si decide contratar)
-          y ya no aparecen en el PDF del <strong>recibo</strong>, que solo confirma que el servicio quedó pagado.
+          Los datos de pago se incluyen en la cotización, no en el recibo. El recibo confirma la contratación; no acredita un pago.
+          Los recibos anteriores mantienen su funcionamiento previo: al descargarlos pueden utilizar los datos de empresa y el logo vigentes en Ajustes.
         </div>
       </div>
 
@@ -233,6 +239,26 @@ export default function ConfiguracionPage() {
         <div className="field"><label>Asunto del correo</label><input value={config.email_subject_template || ''} onChange={(e) => set('email_subject_template', e.target.value)} /></div>
         <div className="field"><label>Cuerpo del correo</label><textarea style={{ minHeight: 130 }} value={config.email_body_template || ''} onChange={(e) => set('email_body_template', e.target.value)} /></div>
         <div className="field"><label>Mensaje de WhatsApp</label><textarea value={config.whatsapp_template || ''} onChange={(e) => set('whatsapp_template', e.target.value)} /></div>
+      </div>
+
+      <div className="panel" data-testid="renewal-templates">
+        <h3>Plantillas para cotizaciones renovadas o actualizadas</h3>
+        <div className="helptext">Se usan al enviar una versión renovada o actualizada que sigue abierta. No cambian las plantillas de primer envío. Una cotización vencida usa un aviso fijo que no invita a aceptarla. Variables: las de arriba y {'{fecha_vencimiento}'}.</div>
+        {'renewal_email_subject_template' in config ? RENEWAL_TEMPLATE_GROUPS.map((g) => (
+          <fieldset key={g.prefix} style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
+            <legend style={{ fontWeight: 600 }}>{g.title}</legend>
+            {[['email_subject_template', 'Asunto del correo'], ['email_body_template', 'Cuerpo del correo'], ['whatsapp_template', 'Mensaje de WhatsApp']].map(([k, label]) => (
+              <div className="field" key={k}>
+                <label htmlFor={g.prefix + k}>{label}</label>
+                {k === 'email_subject_template'
+                  ? <input id={g.prefix + k} value={config[g.prefix + k] || ''} placeholder={RENEWAL_TEMPLATE_DEFAULTS[g.prefix + k]} onChange={(e) => set(g.prefix + k, e.target.value)} />
+                  : <textarea id={g.prefix + k} style={{ minHeight: 90 }} value={config[g.prefix + k] || ''} placeholder={RENEWAL_TEMPLATE_DEFAULTS[g.prefix + k]} onChange={(e) => set(g.prefix + k, e.target.value)} />}
+              </div>
+            ))}
+          </fieldset>
+        )) : (
+          <div className="helptext" data-testid="renewal-templates-pending">Para editarlas falta aplicar la actualización de la base de datos. Mientras tanto se usan los textos base.</div>
+        )}
       </div>
 
       <div className="panel">
