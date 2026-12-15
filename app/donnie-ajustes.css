@@ -93,7 +93,7 @@
 .dn-h-fgroup{ min-width:0; }
 .dn-h-fgroup > .dn-h-chips{ min-width:0; }
 @media (max-width:767.98px){
-  .dn-hist .dn-h-row{ grid-template-columns:auto auto minmax(0,1fr); grid-template-areas:"tog tico folio" "tog tico client" "tog tico date" "type type type" "total total total" "states states states" "acts acts acts"; }
+  .dn-hist .dn-h-row{ grid-template-columns:auto auto minmax(0,1fr); grid-template-areas:"tog tico folio" "tog tico client" "tog tico date" "tog tico sum" "type type type" "total total total" "states states states" "acts acts acts"; }
   .dn-hist .dn-h-tico{ grid-area:tico; margin:0 12px 0 0; align-self:start; }
   .dn-hist .dn-h-child .dn-h-tico{ width:34px; height:34px; }
 }

@@ -28,6 +28,8 @@ import LinkManager from '@/components/LinkManager'
 import { defaultRpc, detectLinkCapability, canManageLink, guardedDownload } from '@/lib/linkManagement'
 import { isExpiredOffer, todayMX, EXPIRED_PDF_BLOCK_MESSAGE, EXPIRED_LINK_SHARE_WARNING } from '@/lib/quoteValidity'
 import RenewValidity from '@/components/RenewValidity'
+import QuoteSummary from '@/components/QuoteSummary'
+import { summaryKind } from '@/lib/quoteSummary'
 import {
   loadHistorialData, logHistorialFailures, createLoadTracker,
   HISTORIAL_LOAD_ERROR_MESSAGE, HISTORIAL_REFRESH_ERROR_MESSAGE,
@@ -73,6 +75,9 @@ export default function HistorialPage() {
   const [nowTick, setNowTick] = useState(() => Date.now()) // la vista «Vencida» se recalcula sola al pasar la medianoche (CDMX) sin recargar
   useEffect(() => { const id = setInterval(() => setNowTick((prev) => { const n = Date.now(); return todayMX(n) === todayMX(prev) ? prev : n }), 60000); return () => clearInterval(id) }, [])
   const [managingId, setManagingId] = useState(null)
+  // Resumen de solo lectura: { id, folio, quoteType, clientName, opener }. `resumeRef` lo conserva mientras otra ventana (renovar) lo sustituye.
+  const [summary, setSummary] = useState(null)
+  const resumeRef = useRef(null)
   const linkSeqRef = useRef(0)
   const linkCacheRef = useRef(createLinkCache()) // enlaces de {link} ya pedidos (ver lib/sendLink.js)
   const router = useRouter()
@@ -461,6 +466,33 @@ export default function HistorialPage() {
   }
   const ACTION_ICON = { accept: 'check', service: 'calendar' }
 
+  // ---------- Resumen: misma acción principal que la fila (recordActions) y mismos manejadores (runAction) ----------
+  function summaryAction(row, rowServices) {
+    const serviceView = resolveQuoteServiceView(row, rowServices)
+    const primary = recordActions({ q: row, serviceView, now: nowTick }).primary
+    // Nunca publicada (vigente o vencida): en el resumen se ofrece editar para publicarla, no aceptar ni renovar una publicación que no existe.
+    // Los registros antiguos (summaryKind 'legacy') y la fila conservan sus reglas.
+    if ((primary?.key === 'accept' || primary?.key === 'renew') && summaryKind(row) === 'unpublished') return { key: 'edit', label: 'Editar cotización' }
+    return primary
+  }
+  // → true si el resumen debe volver a leer el estado.
+  async function runSummaryAction(action, row, rowServices) {
+    // Renovar tiene su propia ventana: el resumen se cierra (sin modales superpuestos) y vuelve al cerrarla.
+    if (action.key === 'renew') { resumeRef.current = summary; setSummary(null) }
+    await runAction(action.key, row, resolveQuoteServiceView(row, rowServices))
+    return action.key === 'accept'
+  }
+  // La lectura fresca del resumen actualiza la lista solo si algo cambió.
+  function syncFromSummary(row, rowServices) {
+    setQuotes((prev) => (prev.some((q) => q.id === row.id && JSON.stringify(q) !== JSON.stringify(row)) ? prev.map((q) => (q.id === row.id ? row : q)) : prev))
+    const key = (list) => list.map((s) => `${s.id}:${s.status}`).sort().join()
+    setServices((prev) => (key(prev.filter((s) => s.quote_id === row.id)) === key(rowServices) ? prev : [...prev.filter((s) => s.quote_id !== row.id), ...rowServices]))
+  }
+  function closeRenewal() {
+    setRenewingId(null)
+    if (resumeRef.current) { setSummary(resumeRef.current); resumeRef.current = null }
+  }
+
   // Una fila del historial. Las cotizaciones son el registro principal; su recibo (si existe) se dibuja como fila hija (registro asociado, no
   // una cotización más). Tres estados SEPARADOS: comercial, del servicio y del enlace del PDF. Una acción principal + «⋯» con las demás.
   function renderRow(q, { children = [], isOpen = false, isChild = false } = {}) {
@@ -514,6 +546,12 @@ export default function HistorialPage() {
           <div className="dn-h-ell">
             <div className="dn-h-folio" title={q.folio}>{isChild && <DonnieIcon name="receipt" />}{q.folio}</div>
             <div className="dn-h-date">{new Date(q.created_at).toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City' })}</div>
+            {!isReceipt && (
+              <button
+                type="button" className="dn-h-sum" data-action="summary" aria-haspopup="dialog" aria-label={`Ver resumen de ${q.folio}`}
+                onClick={(e) => setSummary({ id: q.id, folio: q.folio, quoteType: q.quote_type, clientName: q.client_name, opener: e.currentTarget })}
+              ><DonnieIcon name="eye" />Ver resumen</button>
+            )}
           </div>
         </div>
         <div className="dn-h-c">
@@ -571,7 +609,7 @@ export default function HistorialPage() {
       <Suspense fallback={null}><BackToCotizador /></Suspense>
       <div className="dn-h-head">
         <div>
-          <h1>Mis cotizaciones</h1>
+          <h1 tabIndex={-1} data-summary-fallback>Mis cotizaciones</h1>
           <p>Todas tus cotizaciones y recibos, en un solo lugar.</p>
         </div>
         <Link href="/cotizador/nueva" className="dn-h-btn dn-h-accent"><DonnieIcon name="plus" />Nueva cotización</Link>
@@ -680,8 +718,16 @@ export default function HistorialPage() {
 
       {(() => {
         const rq = renewingId ? quotes.find((x) => x.id === renewingId) : null
-        return rq ? <RenewValidity key={rq.id} rec={rq} config={config} onClose={() => setRenewingId(null)} onDone={() => load({ afterAction: true })} /> : null
+        return rq ? <RenewValidity key={rq.id} rec={rq} config={config} onClose={closeRenewal} onDone={() => load({ afterAction: true })} /> : null
       })()}
+
+      {summary && (
+        <QuoteSummary
+          key={summary.id} quoteId={summary.id} folio={summary.folio} quoteType={summary.quoteType} clientName={summary.clientName} opener={summary.opener}
+          now={nowTick} actionFor={summaryAction} onAction={runSummaryAction} onData={syncFromSummary}
+          onMissing={() => load()} onClose={() => setSummary(null)}
+        />
+      )}
 
       {(() => {
         const mq = managingId ? quotes.find((x) => x.id === managingId) : null
