@@ -261,7 +261,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
             if (active && clientRequestRef.current === ownedToken) setClientLoading(false)
           }
         }
-        if (!editingRec && !linkedRow) setPreviewFolio(await nextFolio('cotizacion'))
+        if (!editingRec && !linkedRow) setPreviewFolio(await previewNextFolio())
         return
       }
 
@@ -330,13 +330,13 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
               address: addr?.address || client.address || '',
             },
           })
-          setPreviewFolio(await nextFolio('cotizacion'))
+          setPreviewFolio(await previewNextFolio())
           return
         }
       }
 
       setLoadedDraft(newDraft(config, initialType))
-      setPreviewFolio(await nextFolio('cotizacion'))
+      setPreviewFolio(await previewNextFolio())
     }
     load()
     return () => { active = false }
@@ -931,7 +931,8 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
         api: draftApi, draftId: editingRec ? null : saver.id, reservedId: reservedIdRef.current,
         fetchRow: async (qid) => { const { data, error } = await supabase.from('quotes').select('*').eq('id', qid).maybeSingle(); return { row: data || null, error } },
         createRow: async (qid) => {
-          const folio = await nextFolio('cotizacion')
+          let folio
+          try { folio = await nextFolio('cotizacion') } catch (e) { return { row: null, message: e.message } }
           // lifecycle_status es obligatorio para status='cotizacion' desde el CHECK
           // constraint de Fase 2 (quotes_status_lifecycle_check) — el INSERT falla
           // sin él.
@@ -1762,6 +1763,9 @@ async function resolveResume(id) {
   const g = await api.getDraft(id)
   if (!g.ok) return g.code === 'not_found' ? { kind: 'notfound' } : { kind: 'error', message: g.message || 'No se pudo cargar el borrador.' }
   const d = g.draft
+  // Su cotización (de origen o reservada) fue eliminada: no se abre el formulario, así no se intenta publicar sobre ella.
+  const { data: blocked } = await supabase.rpc('quote_draft_blocked', { p_ids: [d.id] })
+  if (Array.isArray(blocked) && blocked.length) return { kind: 'source_deleted', draft: d, folio: blocked[0].folio }
   const form = readPayload(d.payload)
   const folioOf = async (quoteId) => { if (!quoteId) return null; const { data } = await supabase.from('quotes').select('folio').eq('id', quoteId).single(); return data ? data.folio : null }
   const localTomb = wasPublishedHere(d.id)
@@ -1781,6 +1785,9 @@ async function resolveResume(id) {
   if (dec.kind === 'source_locked') return { kind: 'source_locked', draft: d, rec: sourceRow }
   return { kind: 'ok', draft: d, form, source: sourceRow || null, linked: dec.linked, baseChanged: dec.baseChanged, reservedId: (!d.source_quote_id && d.linked_quote_id) || null }
 }
+
+// Folio de la vista previa: si no se puede calcular, se muestra «…» (el definitivo se pide al guardar).
+const previewNextFolio = () => nextFolio('cotizacion').catch(() => '')
 
 const RESUME_TEXT = {
   notfound: ['Este borrador ya no existe', 'Se eliminó o nunca fue tuyo. Revisa tu lista de borradores.'],
@@ -1815,7 +1822,9 @@ function ResumeNotice({ resume, onRetry }) {
   const published = resume.kind === 'published'
   const [title, text] = published
     ? ['Este borrador ya se publicó', `${resume.folio ? `Se publicó como ${resume.folio}. ` : ''}Para no crear otra cotización por accidente, ya no se puede reanudar. Puedes eliminar el borrador.`]
-    : RESUME_TEXT[resume.kind]
+    : resume.kind === 'source_deleted'
+      ? ['La cotización de este borrador se eliminó', `${resume.folio} fue eliminada, así que el borrador ya no puede publicarse. Se conserva hasta que tú lo elimines.`]
+      : RESUME_TEXT[resume.kind]
   return (
     <div className="dn-qpage" data-testid={`resume-${resume.kind}`}>
       <h2 className="pagetitle">{title}</h2>
@@ -1841,6 +1850,7 @@ function CotizarInner() {
   const [config, setConfig] = useState(null)
   const [editingRec, setEditingRec] = useState(null)
   const [resume, setResume] = useState(null)
+  const [deletedFolio, setDeletedFolio] = useState(null)
   const [ready, setReady] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
@@ -1855,7 +1865,9 @@ function CotizarInner() {
         if (active) setResume(r)
       } else if (editId) {
         const { data: rec } = await supabase.from('quotes').select('*').eq('id', editId).single()
-        if (active) setEditingRec(rec || null)
+        // Sin fila: puede que se haya eliminado. Se explica en lugar de abrir un formulario en blanco.
+        const { data: gone } = rec ? { data: null } : await supabase.rpc('quote_deleted_info', { p_ids: [editId] })
+        if (active) { setEditingRec(rec || null); setDeletedFolio(Array.isArray(gone) && gone.length ? gone[0].folio : null) }
       }
       if (active) setReady(true)
     }
@@ -1882,6 +1894,16 @@ function CotizarInner() {
   // quedaba pegado y el formulario seguía mostrando (y guardando sobre) la cotización editada. Sin ?edit= no hay cotización en edición, y el formulario
   // se monta de nuevo (key) para empezar limpio.
   const rec = editId ? editingRec : null
+
+  if (editId && deletedFolio && !rec) {
+    return (
+      <div data-testid="edit-deleted">
+        <h2 className="pagetitle">Cotización eliminada</h2>
+        <div className="pagesub"><strong>{deletedFolio}</strong> fue eliminada y ya no puede abrirse ni editarse.</div>
+        <Link href="/historial" className="dn-h-btn">Ver Mis cotizaciones</Link>
+      </div>
+    )
+  }
 
   // Fase 6.6B — después de contratar, la cotización (y su recibo) quedan
   // congelados; cancelar una contratación tampoco la vuelve editable. La

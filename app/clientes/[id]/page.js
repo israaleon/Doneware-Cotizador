@@ -14,6 +14,7 @@ import {
   fetchAddresses, createAddress, updateAddress, setPrimaryAddress, deleteAddress,
   fetchContacts, createContact, updateContact, setPrimaryContact, deleteContact,
 } from '@/lib/clientDetails'
+import DeletedQuoteHistory from '@/components/DeletedQuoteHistory'
 
 const BLANK_ADDRESS = { label: '', address: '', isPrimary: false }
 const BLANK_CONTACT = { name: '', role: '', phone: '', email: '', isPrimary: false }
@@ -400,6 +401,8 @@ export default function ClienteDetallePage() {
               })
             )}
           </div>
+
+          <DeletedQuoteHistory clientId={id} />
         </div>
       </div>
     </div>

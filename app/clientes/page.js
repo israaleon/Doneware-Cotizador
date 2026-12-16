@@ -7,6 +7,7 @@ import {
   kindLabel, hasQuoteHistory, deactivateClient, reactivateClient, deleteClientPhysically,
   getFavoriteClientIds, setClientFavorite,
 } from '@/lib/clientDetails'
+import DeletedQuoteHistory from '@/components/DeletedQuoteHistory'
 
 export default function ClientesPage() {
   const [userId, setUserId] = useState(null)
@@ -148,6 +149,7 @@ export default function ClientesPage() {
           </div>
         )}
       </div>
+      <DeletedQuoteHistory clientId={null} title="Eliminadas sin cliente vinculado" showClient />
       <div className="helptext" style={{ marginTop: 10 }}>
         Editar los datos de un cliente (desde &quot;Ver cliente&quot;) no cambia las cotizaciones ya generadas — esas conservan una copia propia de los datos
         tal como estaban en ese momento; sí se usa para prellenar cotizaciones y servicios nuevos. Un cliente inactivo conserva intacto todo su historial y puede reactivarse en cualquier momento.

@@ -12,9 +12,9 @@ import { createLinkCache, prefetchLink, linkForSend } from '@/lib/sendLink'
 import { triggerPdfDownload, resolveQuoteDownload } from '@/lib/pdf'
 import { isFrozenReceipt, receiptPdfState } from '@/lib/receiptPdf'
 import { contractQuoteFlow } from '@/lib/quoteContracting'
-import { getHistoricalLogoPath, removePaths } from '@/lib/quoteLogo'
-import { getQuotePdfPath, removeQuoteRevisionFiles } from '@/lib/quotePdfStorage'
-import { describeCleanupPending } from '@/lib/storageVerifiedRemove'
+import { requestCleanup, deletedNotice } from '@/lib/quoteDelete'
+import DeleteQuoteModal from '@/components/DeleteQuoteModal'
+import PendingCleanup from '@/components/PendingCleanup'
 import { canDeleteQuote } from '@/lib/quoteLifecycle'
 import { groupServicesByQuote, resolveQuoteServiceView, serviceActionHref } from '@/lib/quoteServiceView'
 import {
@@ -75,6 +75,9 @@ export default function HistorialPage() {
   const [nowTick, setNowTick] = useState(() => Date.now()) // la vista «Vencida» se recalcula sola al pasar la medianoche (CDMX) sin recargar
   useEffect(() => { const id = setInterval(() => setNowTick((prev) => { const n = Date.now(); return todayMX(n) === todayMX(prev) ? prev : n }), 60000); return () => clearInterval(id) }, [])
   const [managingId, setManagingId] = useState(null)
+  const [deleting, setDeleting] = useState(null) // cotización en el modal de eliminación
+  const [deleteNotice, setDeleteNotice] = useState(null) // { tone, text }
+  const [cleanupKey, setCleanupKey] = useState(0)
   // Resumen de solo lectura: { id, folio, quoteType, clientName, opener }. `resumeRef` lo conserva mientras otra ventana (renovar) lo sustituye.
   const [summary, setSummary] = useState(null)
   const resumeRef = useRef(null)
@@ -386,68 +389,29 @@ export default function HistorialPage() {
     }
   }
 
-  async function deleteRecord(rec) {
-    // Fase 6.5.1 — defensa en profundidad: no basta con ocultar el botón en
-    // la UI. Cualquier llamada a esta función (accidental, futura, o desde
-    // una fila que el render todavía no contemplara) se aborta aquí mismo,
-    // antes de tocar DB o Storage, si el registro es historial contractual.
+  // Eliminación integral: la base decide y aplica (quote_delete); el navegador solo confirma, explica y pide la limpieza.
+  function deleteRecord(rec) {
     if (!canDeleteQuote(rec)) {
-      alert('Esta cotización no puede eliminarse: forma parte del historial contractual (contratada, cancelada, o es un recibo). Para revertir una contratación, usa "Cancelar Contratación" cuando esté disponible.')
+      alert('Esta cotización no puede eliminarse: está aceptada o es un recibo. Para eliminar una aceptada, cancela primero la contratación.')
       return
     }
-    const isReceipt = rec.status === 'recibo'
-    const tipo = isReceipt ? 'el recibo' : 'la cotización'
-    const linked = isReceipt ? [] : (receiptsByFolio[rec.folio] || [])
-    const extra = linked.length ? `\n\nTambién se eliminará su recibo asociado (${linked.map((r) => r.folio).join(', ')}).` : ''
-    const ok = window.confirm(
-      `¿Seguro que deseas eliminar ${tipo} ${rec.folio}?${extra}\n\nEsta acción no se puede deshacer: una vez borrado no podrás recuperarlo.`
-    )
-    if (!ok) return
-    // H4-1 — el DELETE debe CONFIRMAR la fila eliminada. Si la política de
-    // congelación (quotes_delete_lock) lo bloquea (p. ej. la cotización fue
-    // contratada desde otra sesión), PostgREST responde SIN error y con 0
-    // filas. Ante error, respuesta ausente/inesperada o 0 filas se corta aquí:
-    // ni recibo ni Storage se tocan, y no se afirma que algo se eliminó.
-    const res = await supabase.from('quotes').delete().eq('id', rec.id).select('id')
-    if (res && res.error) { alert('No se pudo eliminar: ' + res.error.message); return }
-    const deleted = res ? res.data : null
-    if (Array.isArray(deleted) && deleted.length === 0) {
-      alert('No se eliminó nada: el registro pudo cambiar (por ejemplo, fue contratado o eliminado desde otra sesión). Se actualiza el listado; revisa su estado actual.')
-      await load()
-      return
+    setDeleteNotice(null)
+    setDeleting(rec)
+  }
+
+  async function afterDelete(rec, result) {
+    setDeleting(null)
+    let cleanup = null
+    if (result.pending !== 0) {
+      setDeleteNotice({ tone: 'warn', text: `${rec.folio} se eliminó. Limpiando…` })
+      await load({ afterAction: true })
+      const { data } = await supabase.auth.getSession()
+      cleanup = await requestCleanup({ fetchImpl: fetch, accessToken: data?.session?.access_token, quoteId: rec.id })
+    } else {
+      await load({ afterAction: true })
     }
-    if (!Array.isArray(deleted) || deleted.length !== 1 || !deleted[0] || deleted[0].id !== rec.id) {
-      alert('No se pudo confirmar la eliminación: el servidor respondió de forma inesperada. No se borró ningún archivo asociado. Se actualiza el listado; revisa el estado actual del registro.')
-      await load()
-      return
-    }
-    // Eliminación en cascada: primero la cotización (si falla, el recibo no
-    // queda huérfano) y después su recibo asociado.
-    if (!isReceipt) {
-      const { error: recError } = await supabase.from('quotes').delete().eq('status', 'recibo').eq('related_folio', rec.folio)
-      if (recError) alert('La cotización se eliminó, pero no se pudo eliminar su recibo: ' + recError.message)
-    }
-    // Fase 6.5 / 6.5.1 — limpia los objetos privados conocidos de ESTA
-    // cotización (logo histórico y PDF persistido) para no dejarlos huérfanos
-    // en Storage para siempre. El guard de arriba ya garantiza que nunca se
-    // llega aquí con una contratada/cancelada/recibo — esta limpieza es,
-    // por diseño, exclusiva de la eliminación física precontrato. Un fallo
-    // aquí no revierte ni bloquea el borrado, que ya se completó.
-    const removed = await removePaths([getHistoricalLogoPath(rec.id), getQuotePdfPath(rec.id)], { allowedPrefix: `quotes/${rec.id}/` })
-    // Fase 6.7C-1 — además, los PDFs/logos de revisión de ESTA cotización
-    // (quotes/{id}/revisions/*), que ya no se pueden nombrar de antemano.
-    const removedRevisions = await removeQuoteRevisionFiles(rec.id)
-    // Migración 2 — Storage responde éxito con lista vacía cuando una política impide
-    // borrar, así que `ok` viene VERIFICADO por rutas (lib/storageVerifiedRemove.js).
-    // La cotización ya está eliminada: si la limpieza quedó incompleta solo se avisa
-    // como PENDIENTE (sin sugerir repetir la eliminación ni revertir nada).
-    const cleanupResults = [removed, removedRevisions]
-    if (!cleanupResults.every((r) => r && r.ok === true)) {
-      // Solo el folio y estados de un vocabulario fijo: nunca rutas, mensajes de error crudos ni datos de sesión.
-      console.warn('Limpieza de Storage pendiente', rec.folio, cleanupResults.map((r) => (r && typeof r.status === 'string' ? r.status : 'sin_resultado')).join(','))
-      alert(describeCleanupPending(rec.folio, cleanupResults))
-    }
-    load({ afterAction: true })
+    setDeleteNotice(deletedNotice(rec.folio, { pending: result.pending, cleanup }))
+    setCleanupKey((n) => n + 1)
   }
 
   // Cada clave de acción que decide lib/historialView.js se conecta aquí con el manejador de SIEMPRE (arriba, sin cambios de reglas).
@@ -500,7 +464,7 @@ export default function HistorialPage() {
     const services = isReceipt ? [] : (servicesByQuoteId.get(q.id) || [])
     const serviceView = isReceipt ? null : resolveQuoteServiceView(q, services)
     const manageLink = canManageLink(q) && (linkCap.state === 'enabled' || linkCap.state === 'error')
-    const { primary, secondary } = recordActions({ q, isChild, serviceView, caps: { manageLink }, now: nowTick })
+    const { primary, secondary } = recordActions({ q, isChild, serviceView, caps: { manageLink, serviceDone: services.some((s) => s.status === 'realizado') }, now: nowTick })
     const contracting = contractingId === q.id
     const cancelling = cancellingId === q.id
     const working = contracting || cancelling
@@ -615,6 +579,13 @@ export default function HistorialPage() {
         <Link href="/cotizador/nueva" className="dn-h-btn dn-h-accent"><DonnieIcon name="plus" />Nueva cotización</Link>
       </div>
 
+      {deleteNotice && (
+        <div className={`dn-h-notice${deleteNotice.tone === 'ok' ? ' dn-h-notice-ok' : ''}`} role="status" data-testid="delete-notice">
+          {deleteNotice.text} <button type="button" className="dn-h-link" onClick={() => setDeleteNotice(null)}>Entendido</button>
+        </div>
+      )}
+      <PendingCleanup refreshKey={cleanupKey} onRetried={() => setDeleteNotice(null)} />
+
       <section className="dn-h-filters" aria-label="Filtros">
         <div className="dn-h-frow">
           <label className="dn-h-search">
@@ -720,6 +691,13 @@ export default function HistorialPage() {
         const rq = renewingId ? quotes.find((x) => x.id === renewingId) : null
         return rq ? <RenewValidity key={rq.id} rec={rq} config={config} onClose={closeRenewal} onDone={() => load({ afterAction: true })} /> : null
       })()}
+
+      {deleting && (
+        <DeleteQuoteModal
+          key={deleting.id} rec={deleting} receipts={receiptsByFolio[deleting.folio] || []}
+          onClose={() => setDeleting(null)} onDeleted={(r) => afterDelete(deleting, r)} onStale={() => load({ afterAction: true })}
+        />
+      )}
 
       {summary && (
         <QuoteSummary

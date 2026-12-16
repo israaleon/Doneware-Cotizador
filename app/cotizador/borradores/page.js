@@ -7,6 +7,7 @@ import Link from 'next/link'
 import DonnieIcon, { DonnieTrash } from '@/components/DonnieIcon'
 import DonnieModal from '@/components/DonnieModal'
 import { createDraftApi, DRAFT_PAGE_SIZE } from '@/lib/quoteDrafts'
+import { supabase } from '@/lib/supabaseClient'
 import { QUOTE_TYPE_CARDS } from '@/lib/quoteTypes'
 import { quoteTypeLabel } from '@/lib/quoteTypeChange'
 import { totalPages, pageRange, shortName } from '@/lib/historialView'
@@ -22,6 +23,7 @@ export default function BorradoresPage() {
   const [busy, setBusy] = useState(false)
   const [modalError, setModalError] = useState(null)
   const [notice, setNotice] = useState('')
+  const [blocked, setBlocked] = useState({}) // id de borrador -> folio de su cotización eliminada
 
   async function load(page) {
     const res = await api.listDrafts({ page, pageSize: DRAFT_PAGE_SIZE })
@@ -30,6 +32,11 @@ export default function BorradoresPage() {
     const pages = totalPages(res.total, DRAFT_PAGE_SIZE)
     if (page > pages) { load(pages); return } // la página quedó fuera de rango (p. ej. al eliminar el último de la última página)
     setState({ status: 'ready', page, total: res.total, items: res.items, error: null })
+    // Cotización eliminada: el borrador se conserva pero ya no puede publicarse. Si no se puede comprobar, la base lo impide igual.
+    if (res.items.length) {
+      const { data } = await supabase.rpc('quote_draft_blocked', { p_ids: res.items.map((d) => d.id) })
+      if (alive.current && Array.isArray(data)) setBlocked(Object.fromEntries(data.map((x) => [x.draft_id, x.folio])))
+    }
   }
   useEffect(() => { alive.current = true; load(1); return () => { alive.current = false } }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -101,8 +108,11 @@ export default function BorradoresPage() {
                       <span aria-hidden="true">·</span>
                       <span title={d.client_name || ''} data-testid="d-cliente">{d.client_name ? shortName(d.client_name) : 'Sin cliente todavía'}</span>
                     </div>
+                    {blocked[d.id] && <div className="dn-d-blocked" data-testid="d-blocked">{blocked[d.id]} fue eliminada: este borrador ya no puede publicarse. Puedes eliminarlo.</div>}
                   </div>
-                  {d.status === 'published'
+                  {blocked[d.id]
+                    ? <span className="dn-d-chip" title="Su cotización fue eliminada; este borrador solo se puede eliminar">Cotización eliminada</span>
+                    : d.status === 'published'
                     ? <span className="dn-d-chip" title="La cotización ya se publicó; este borrador solo se puede eliminar">Ya publicado</span>
                     : <Link href={`/cotizar?borrador=${d.id}`} className="dn-h-btn dn-h-primary dn-d-go">Seguir editando</Link>}
                   <button type="button" className="dn-q-del dn-d-del" aria-label={`Eliminar borrador${d.client_name ? ' de ' + d.client_name : ''}`} title="Eliminar borrador" onClick={() => openModal({ kind: 'one', item: d })}><DonnieTrash /></button>

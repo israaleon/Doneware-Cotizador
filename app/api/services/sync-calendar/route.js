@@ -32,7 +32,7 @@ export async function POST(request) {
 
     // Fase 6.7C-1.3c / Etapa 2 — la contratación real (service.quote_id leído de la base, nunca un id del navegador)
     // se consulta ANTES de tocar Google Calendar. Cancelada o no verificable => se rechaza sin ningún efecto externo.
-    const { quote, unverified } = await loadQuoteForGuard(supabaseAdmin, service.quote_id, 'id, status, lifecycle_status, folio, client_name, client_phone, client_email')
+    const { quote, unverified } = await loadQuoteForGuard(supabaseAdmin, service.quote_id, 'id, status, lifecycle_status, deleted_at, folio, client_name, client_phone, client_email')
     if (unverified) return apiError('CONTRACT_UNVERIFIED')
     const blocked = guardOperation('sync', service, quote)
     if (blocked) return apiError(blocked)
@@ -91,7 +91,14 @@ export async function POST(request) {
       if (!hadEvent) {
         // Evento recién creado por ESTA petición: se intenta retirar (solo ése; jamás un evento preexistente).
         try { await deleteEvent(calendarOwner, result.eventId); compensation = 'removed'; extra.calendarCompensated = true }
-        catch { compensation = 'failed'; extra.calendarDiscrepancy = 'event_orphaned' }
+        catch {
+          compensation = 'failed'; extra.calendarDiscrepancy = 'event_orphaned'
+          // Si se eliminó la cotización mientras se creaba el evento, queda en la cola de limpieza para reintentarlo.
+          if (saved.code === 'QUOTE_DELETED') {
+            const queued = await supabaseAdmin.rpc('quote_cleanup_add_event', { p_service_id: serviceId, p_event_id: result.eventId, p_owner: calendarOwner })
+            if (!queued.error && queued.data) extra.calendarCleanupQueued = true
+          }
+        }
       } else {
         // Se modificó un evento YA existente: no se borra ni se afirma que se revirtió.
         compensation = 'not_applicable'; extra.calendarDiscrepancy = 'event_modified'
