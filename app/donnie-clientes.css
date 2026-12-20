@@ -70,10 +70,16 @@
   .dn-c-name{ font-size:16px; white-space:normal; overflow-wrap:anywhere; }
   .dn-c-contact > div{ line-height:1.5; }
   .dn-c-contact{ border-top:1px solid var(--dn-line); padding-top:10px; }
+  /* Los botones de texto parten de su ancho natural (flex-basis:auto) y reparten entre sí el espacio sobrante; ninguno puede quedar más angosto que su texto
+     (sin min-width:0), así «Nueva cotización» nunca rebasa su botón ni se encima con «⋯». Si ni así caben en una fila (<360 px), pasa a su propia fila. */
   .dn-c-acts{ justify-content:stretch; flex-wrap:nowrap; gap:6px; }
-  .dn-c-acts > .dn-h-btn{ flex:1 1 0; min-width:0; padding:0 8px; font-size:13.5px; }
+  .dn-c-acts > .dn-h-btn{ flex:1 1 auto; padding:0 10px; font-size:13.5px; }
   .dn-c-acts .dn-h-btn .dn-ic{ display:none; }
   .dn-c-acts .dn-btn-icon{ flex:0 0 44px; }
+}
+@media (max-width:359.98px){
+  .dn-c-acts{ flex-wrap:wrap; }
+  .dn-c-acts > .dn-h-primary{ flex:1 1 100%; order:-1; }
 }
 
 /* ---------- Histórico de eliminadas (informativo) ---------- */
