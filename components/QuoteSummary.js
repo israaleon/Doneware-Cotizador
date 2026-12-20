@@ -22,9 +22,9 @@ const TYPE = Object.fromEntries(QUOTE_TYPE_CARDS.map((t) => [t.value, t]))
 const day = (instant) => (instant ? formatYmdEs(mexicoCityDate(instant)) : '')
 const dayTime = (instant) => new Date(instant).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'short', timeStyle: 'short' })
 
-function Field({ label, children, wide = false }) {
+function Field({ label, children, wide = false, testId }) {
   return (
-    <div className={wide ? 'dn-s-wide' : undefined}>
+    <div className={wide ? 'dn-s-wide' : undefined} data-testid={testId}>
       <dt>{label}</dt>
       <dd>{children || <span className="dn-s-na">{NA}</span>}</dd>
     </div>
@@ -129,6 +129,7 @@ function Body({ data, draft, now }) {
         <h3>Cliente</h3>
         <dl>
           <Field label="Nombre" wide>{s.client.name}</Field>
+          {s.client.fiscal.map((l) => <Field key={l.key} label={l.label} wide={l.key === 'regimen'} testId={`s-fiscal-${l.key}`}>{l.value}</Field>)}
           <Field label="Teléfono">{s.client.phone}</Field>
           <Field label="Correo">{s.client.email}</Field>
           {s.client.address && <Field label="Dirección" wide>{s.client.address}</Field>}

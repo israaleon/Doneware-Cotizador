@@ -7,6 +7,8 @@ import { SERVICE_STATUS_OPTIONS as STATUS_OPTIONS, durationToMinutes, minutesToD
 import { CANCELLED_NOTICE, UNVERIFIED_NOTICE, resolveServiceAccess, loadServiceContext, mergeServiceContext, verifyQuoteWritable, canRetryCalendarCleanup } from '@/lib/serviceGuard'
 import { describeServiceApiResult, describeServiceApiFailure, describeServiceWriteError, describeUnconfirmedOperation, SYNC_ERROR_NOTICE, CLEANUP_RETRY_SUCCESS_MESSAGE } from '@/lib/serviceApiMessages'
 import { withDeadline, fetchServiceApi } from '@/lib/serviceRequest'
+import { clientSnapshotOf } from '@/lib/fiscalDisplay'
+import FiscalLines from '@/components/FiscalLines'
 
 function toDatetimeLocal(d) {
   if (!d) return ''
@@ -299,6 +301,8 @@ export default function EditarServicioPage() {
             <h3>Cliente</h3>
             <div style={{ fontSize: 14, fontWeight: 600 }}>{quote?.client_name || '—'}</div>
             <div className="muted">{quote?.client_phone} {quote?.client_phone && quote?.client_email ? '·' : ''} {quote?.client_email}</div>
+            <FiscalLines snapshot={clientSnapshotOf(quote)} />
+            {quote?.folio && <div className="dn-fl-src">Datos guardados en la cotización {quote.folio}.</div>}
           </div>
 
           <div className="panel">

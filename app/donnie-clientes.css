@@ -1,0 +1,241 @@
+/* app/donnie-clientes.css — rediseño de Clientes (ronda Donnie): lista (/clientes) y ficha (/clientes/[id]).
+   Solo adiciones, todas bajo los prefijos dn-c-* (lista y piezas comunes) y dn-cd-* (ficha). Reutiliza, sin tocarlos, los patrones de «Mis cotizaciones»
+   (dn-h-head, dn-h-search, dn-h-fchip, dn-h-chip, dn-h-pager, dn-h-empty, dn-h-notice, dn-h-btn). Las tarjetas de cliente NO usan dn-h-row (sus reglas móviles
+   son de la lista de cotizaciones). Las animaciones se apagan con «reducir movimiento» (regla global de .dn-shell). */
+
+/* ---------- Piezas comunes ---------- */
+/* La estrella de favoritos reutiliza .dn-q-star / .is-fav del Cotizador (app/donnie.css): mismos estados marcado, sin marcar, hover y foco. */
+.dn-c-av{ width:44px; height:44px; flex:0 0 44px; border-radius:14px; background:var(--dn-blue-soft); color:var(--dn-blue-ink); display:grid; place-items:center; font-weight:800; font-size:14px; letter-spacing:.3px; user-select:none; }
+.dn-c-av-lg{ width:68px; height:68px; flex-basis:68px; border-radius:22px; font-size:22px; }
+.dn-c-off .dn-c-av{ background:var(--dn-gray-soft); color:var(--dn-gray-ink); }
+.dn-c-none{ color:var(--dn-muted); }
+.dn-c-note{ margin:14px 2px 0; color:var(--dn-muted); font-size:13px; line-height:1.5; max-width:920px; }
+.dn-c-state{ padding:26px 14px; text-align:center; color:var(--dn-muted); font-size:14.5px; }
+.dn-c-state-err{ color:#A61F14; }
+.dn-c-tico{ width:40px; height:40px; flex:0 0 40px; border-radius:14px; display:grid; place-items:center; background:var(--dn-gray-soft); color:var(--dn-gray-ink); }
+.dn-c-tico[data-type]{ background:var(--tc-soft); color:var(--tc); }
+.dn-c-tico .dn-ic{ width:20px; height:20px; flex-basis:20px; }
+
+/* Carga: esqueleto con el tamaño aproximado de lo que se va a mostrar */
+.dn-c-skel{ display:flex; flex-direction:column; gap:10px; }
+.dn-c-skel-row{ height:78px; border-radius:18px; border:1px solid var(--dn-line); background:linear-gradient(90deg,#EDF0F5,#F6F8FB,#EDF0F5); background-size:200% 100%; animation:dn-c-pulse 1.4s ease-in-out infinite; }
+.dn-c-skel-tall{ height:120px; border-radius:26px; }
+@keyframes dn-c-pulse{ 0%{ background-position:100% 0; } 100%{ background-position:-100% 0; } }
+
+/* ---------- Lista ---------- */
+.dn-c-favchip .dn-ic{ width:16px; height:16px; flex-basis:16px; }
+.dn-c-favchip[aria-pressed="true"] .dn-ic{ color:var(--dn-orange); fill:var(--dn-orange); }
+.dn-c-row{
+  background:#fff; border:1px solid var(--dn-line); border-radius:18px; box-shadow:0 1px 2px rgba(14,17,22,.06); padding:12px 16px;
+  display:grid; align-items:center; column-gap:18px; row-gap:8px; min-width:0;
+  grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"id state" "contact contact" "addr addr" "acts acts";
+}
+.dn-c-row:hover{ border-color:var(--dn-line-2); }
+.dn-c-off{ background:#F9FAFC; }
+.dn-c-id{ grid-area:id; display:flex; align-items:center; gap:10px; min-width:0; }
+.dn-c-who{ min-width:0; flex:1 1 auto; }
+.dn-c-who .dn-h-cwrap{ min-width:0; }
+.dn-c-name{ font-weight:700; font-size:15px; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-radius:6px; }
+.dn-c-name[tabindex]{ cursor:default; }
+.dn-c-legal{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:5px; min-width:0; }
+.dn-c-legal .dn-h-chip{ display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dn-c-rs{ min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; color:var(--dn-muted); }
+.dn-c-rs-l{ font-weight:700; }
+.dn-c-kind{ color:var(--dn-muted); font-size:12.5px; margin-top:1px; }
+.dn-c-contact{ grid-area:contact; min-width:0; font-size:13.5px; line-height:1.45; }
+.dn-c-contact > div{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dn-c-addr{ grid-area:addr; min-width:0; font-size:13.5px; line-height:1.4; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+.dn-c-st{ grid-area:state; text-align:right; }
+.dn-c-acts{ grid-area:acts; display:flex; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
+.dn-c-acts .dn-h-btn{ min-height:42px; padding:0 16px; }
+/* Escritorio y tablet (≥768): tres columnas — nombre · contacto y dirección · estado — y las acciones en su propia franja, a todo lo ancho de la tarjeta, alineadas a la
+   derecha y con el texto completo («Ver cliente», «+ Nueva cotización», «⋯»). La franja de acciones mide lo que miden sus botones (nunca una columna de ancho fijo
+   que pueda quedarse corta), así que ningún botón se sale de su tarjeta. Solo con ancho de sobra todo pasa a una sola franja (≥1440 y ≥1700). */
+@media (min-width:768px){
+  .dn-c-row{ grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 88px; grid-template-areas:"id contact state" "id addr state" "acts acts acts"; row-gap:4px; column-gap:14px; }
+  .dn-c-st{ text-align:right; justify-self:end; align-self:start; }
+  .dn-c-acts{ gap:8px; flex-wrap:nowrap; justify-content:flex-end; margin-top:8px; padding-top:10px; border-top:1px solid var(--dn-line); }
+  .dn-c-acts > *{ flex:0 0 auto; }
+}
+@media (min-width:1440px){
+  .dn-c-row{ grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 88px 420px; grid-template-areas:"id contact state acts" "id addr state acts"; row-gap:2px; column-gap:18px; }
+  .dn-c-st{ align-self:center; }
+  .dn-c-acts{ margin:0; padding:0; border-top:0; }
+}
+@media (min-width:1700px){
+  .dn-c-row{ grid-template-columns:minmax(260px,1.2fr) minmax(190px,1fr) minmax(170px,1fr) 88px 420px; grid-template-areas:"id contact addr state acts"; row-gap:8px; }
+}
+@media (max-width:767.98px){
+  .dn-c-row{ padding:14px 14px 12px; row-gap:10px; }
+  .dn-c-name{ font-size:16px; white-space:normal; overflow-wrap:anywhere; }
+  .dn-c-contact > div{ line-height:1.5; }
+  .dn-c-contact{ border-top:1px solid var(--dn-line); padding-top:10px; }
+  .dn-c-acts{ justify-content:stretch; flex-wrap:nowrap; gap:6px; }
+  .dn-c-acts > .dn-h-btn{ flex:1 1 0; min-width:0; padding:0 8px; font-size:13.5px; }
+  .dn-c-acts .dn-h-btn .dn-ic{ display:none; }
+  .dn-c-acts .dn-btn-icon{ flex:0 0 44px; }
+}
+
+/* ---------- Histórico de eliminadas (informativo) ---------- */
+.dn-c-deleted{ margin-top:16px; }
+.dn-c-deleted h3{ margin:0 0 6px; font-size:17px; }
+.dn-deleted-list{ list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:10px; }
+.dn-deleted-list li{ padding:12px 14px; border:1px solid var(--dn-line); border-radius:18px; background:#F9FAFC; }
+.dn-deleted-note{ margin:0 0 4px; }
+.dn-deleted-head{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.dn-deleted-folio, .dn-deleted-total{ font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace; font-size:13px; font-weight:700; }
+.dn-deleted-list dl{ display:grid; grid-template-columns:max-content minmax(0,1fr); gap:3px 14px; margin:8px 0 0; font-size:13px; }
+.dn-deleted-list dt{ color:var(--dn-muted); }
+.dn-deleted-list dd{ margin:0; overflow-wrap:anywhere; }
+@media (max-width:479.98px){
+  .dn-deleted-list dl{ grid-template-columns:minmax(0,1fr); gap:0; }
+  .dn-deleted-list dd{ margin-bottom:6px; }
+}
+
+/* ---------- Ficha ---------- */
+.dn-cd .dn-card{ padding:20px 22px; }
+.dn-cd-head{ display:flex; align-items:center; justify-content:space-between; gap:16px 24px; flex-wrap:wrap; margin-bottom:16px; }
+.dn-cd-head.dn-c-off{ background:#F9FAFC; }
+.dn-cd-id{ display:flex; align-items:center; gap:16px; min-width:0; flex:1 1 360px; }
+.dn-cd-title{ min-width:0; }
+.dn-cd-line{ display:flex; align-items:center; gap:6px; min-width:0; }
+.dn-cd-name{ margin:0; font-size:26px; line-height:1.15; letter-spacing:-.6px; overflow-wrap:anywhere; }
+.dn-cd-chips{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+.dn-cd-since{ color:var(--dn-muted); font-size:13px; }
+.dn-cd-acts{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.dn-cd-grid{ display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; }
+@media (min-width:1180px){
+  .dn-cd-grid{ grid-template-columns:minmax(300px,370px) minmax(0,1fr); }
+}
+.dn-cd-secthead{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+.dn-cd-secthead h2{ margin:0; font-size:18px; font-weight:750; letter-spacing:-.2px; }
+.dn-cd-dl{ display:grid; grid-template-columns:minmax(96px,max-content) minmax(0,1fr); gap:8px 16px; margin:0; font-size:14px; }
+.dn-cd-dl dt{ color:var(--dn-muted); font-size:13px; padding-top:1px; }
+.dn-cd-dl dd{ margin:0; overflow-wrap:anywhere; }
+.dn-cd-form{ display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+.dn-cd-wide{ grid-column:1/-1; }
+.dn-cd-form .field, .dn-cd-tags.field{ margin:0; }
+.dn-cd .field label{ display:block; font-size:12.5px; color:var(--dn-muted); font-weight:650; margin-bottom:6px; }
+.dn-cd input:not([type="radio"]):not([type="checkbox"]), .dn-cd select, .dn-cd textarea{ width:100%; border:1.5px solid var(--dn-line-2); border-radius:14px; min-height:44px; padding:10px 14px; font:inherit; font-size:14px; color:var(--dn-ink); background:#fff; }
+.dn-cd input:not([type="radio"]):not([type="checkbox"]):focus, .dn-cd select:focus, .dn-cd textarea:focus{ outline:none; border-color:var(--dn-blue); box-shadow:0 0 0 4px rgba(45,104,250,.18); }
+.dn-cd input[type="checkbox"]{ width:20px; height:20px; accent-color:var(--dn-blue); margin:0; flex:0 0 20px; }
+.dn-cd-formacts{ display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.dn-cd-tags{ margin-top:18px !important; padding-top:16px; border-top:1px solid var(--dn-line); }
+.dn-cd-taglist{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.dn-cd-more .dn-cd-dl{ margin-top:14px; padding-top:14px; border-top:1px solid var(--dn-line); }
+.dn-cd-moretoggle{ display:none; }
+@media (max-width:767.98px){
+  .dn-cd-more{ display:none; }
+  .dn-cd-more.is-open{ display:block; }
+  .dn-cd-moretoggle{ display:inline-block; margin-top:12px; padding:10px 2px; }
+}
+
+/* Pestañas */
+.dn-cd-tabs{ padding:12px 16px 18px !important; min-width:0; }
+.dn-cd-tablist{ display:flex; gap:6px; overflow-x:auto; padding:2px 2px 10px; margin:0 -2px 10px; border-bottom:1px solid var(--dn-line); scrollbar-width:none; }
+.dn-cd-tablist::-webkit-scrollbar{ display:none; }
+.dn-cd-tab{ flex:0 0 auto; min-height:44px; padding:0 16px; border-radius:999px; border:1.5px solid transparent; background:transparent; font:inherit; font-weight:700; font-size:14.5px; color:var(--dn-muted); display:inline-flex; align-items:center; gap:8px; cursor:pointer; transition:background-color .15s, color .15s, border-color .15s; }
+.dn-cd-tab:hover{ color:var(--dn-ink); background:var(--dn-gray-soft); }
+.dn-cd-tab[aria-selected="true"]{ background:var(--dn-ink); border-color:var(--dn-ink); color:#fff; }
+.dn-cd-tab[aria-selected="true"] .dn-h-n{ color:#C9D1DC; }
+.dn-cd-panel{ padding:4px 2px 0; min-width:0; }
+.dn-cd-panel[hidden]{ display:none; }
+.dn-cd-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; }
+
+/* Cotizaciones del cliente */
+.dn-cd-q{ display:grid; align-items:center; gap:8px 14px; padding:12px 14px; border:1px solid var(--dn-line); border-radius:18px; background:#fff; grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:"ico id total" "states states states" "acts acts acts"; }
+.dn-cd-q > .dn-c-tico{ grid-area:ico; }
+.dn-cd-q-id{ grid-area:id; min-width:0; }
+.dn-cd-q-total{ grid-area:total; text-align:right; font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace; font-weight:800; white-space:nowrap; }
+.dn-cd-cur{ display:block; font-size:11px; font-weight:700; color:var(--dn-muted); letter-spacing:.4px; }
+.dn-cd-q-states{ grid-area:states; display:flex; gap:6px; flex-wrap:wrap; min-width:0; }
+.dn-cd-q-acts{ grid-area:acts; display:flex; justify-content:flex-end; }
+.dn-cd-folio{ font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace; font-size:13px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dn-cd-date{ color:var(--dn-muted); font-size:12.5px; margin-top:2px; }
+@media (min-width:768px){
+  .dn-cd-q{ grid-template-columns:auto minmax(150px,1fr) max-content minmax(0,1.3fr) max-content; grid-template-areas:"ico id total states acts"; }
+  .dn-cd-q-total{ text-align:right; }
+}
+@media (min-width:768px) and (max-width:1179.98px){
+  .dn-cd-q{ grid-template-columns:auto minmax(0,1fr) max-content max-content; grid-template-areas:"ico id total acts" "states states states states"; }
+}
+
+/* Direcciones y contactos */
+.dn-cd-item{ display:grid; gap:10px 14px; padding:12px 14px; border:1px solid var(--dn-line); border-radius:18px; background:#fff; grid-template-columns:minmax(0,1fr); }
+.dn-cd-fields{ display:grid; gap:10px; min-width:0; grid-template-columns:minmax(0,1fr); }
+.dn-cd-itemacts{ display:flex; align-items:center; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+.dn-cd-del{ width:44px; height:44px; flex:0 0 44px; }
+.dn-cd-add{ margin-top:16px; padding:14px; border:1.5px dashed var(--dn-line-2); border-radius:18px; background:#F9FAFC; }
+.dn-cd-add h3{ margin:0 0 10px; font-size:14.5px; font-weight:750; }
+.dn-cd-addacts{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:10px; flex-wrap:wrap; }
+.dn-cd-check{ display:inline-flex; align-items:center; gap:8px; font-size:14px; font-weight:600; cursor:pointer; margin:0 !important; }
+@media (min-width:640px){
+  .dn-cd-f-addr{ grid-template-columns:minmax(120px,.7fr) minmax(0,2fr); }
+  .dn-cd-f-contact{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (min-width:768px){
+  .dn-cd-item{ grid-template-columns:minmax(0,1fr) max-content; align-items:center; }
+}
+@media (min-width:768px) and (max-width:1179.98px){
+  .dn-cd-item{ grid-template-columns:minmax(0,1fr); }
+}
+
+/* Móvil */
+@media (max-width:767.98px){
+  .dn-cd .dn-card{ padding:16px; }
+  .dn-cd-head{ flex-direction:column; align-items:stretch; }
+  .dn-cd-id{ flex-basis:auto; }
+  .dn-cd-id{ align-items:flex-start; gap:12px; }
+  .dn-c-av-lg{ width:48px; height:48px; flex-basis:48px; border-radius:16px; font-size:17px; }
+  .dn-cd-name{ font-size:20px; letter-spacing:-.4px; }
+  .dn-cd-acts{ display:flex; }
+  .dn-cd-acts > .dn-h-btn{ flex:1 1 auto; }
+  .dn-cd-acts .dn-btn-icon{ flex:0 0 44px; }
+  .dn-cd-tabs{ padding:10px 12px 14px !important; }
+  .dn-cd-q-acts .dn-h-btn{ width:100%; }
+  .dn-cd-formacts .dn-h-btn{ flex:1 1 auto; }
+  .dn-cd-addacts .dn-h-btn{ flex:1 1 auto; }
+}
+
+/* Ficha en pantallas muy angostas: las cuatro pestañas en dos filas, sin recortes ni desplazamiento horizontal oculto. */
+@media (max-width:479.98px){
+  .dn-cd-tablist{ display:grid; grid-template-columns:1fr 1fr; overflow:visible; }
+  .dn-cd-tab{ justify-content:center; padding:0 10px; border-color:var(--dn-line); }
+}
+
+/* ---------- N3-H: filtro «Tipo de persona», diálogo «⋯», aparición progresiva y tarjeta seleccionada ---------- */
+/* Dos grupos de filtro con su título visible encima (misma jerarquía y espaciado): «Estatus del cliente» y «Tipo de persona». */
+.dn-c-groups{ display:flex; flex-wrap:wrap; gap:14px 36px; align-items:flex-start; }
+.dn-c-fg{ display:grid; gap:6px; min-width:0; }
+.dn-c-fl{ font-size:12.5px; font-weight:700; letter-spacing:.02em; color:var(--dn-muted); line-height:1.2; }
+@media (max-width:767.98px){ .dn-c-groups{ display:grid; gap:14px; } .dn-c-fg{ min-width:0; } }
+
+/* Diálogo de acciones de un cliente («⋯»): centrado en escritorio, tablet y móvil; el patrón es el de los demás diálogos Donnie (DonnieModal). */
+.dn-modal.dn-c-actmodal{ position:relative; max-width:400px; text-align:center; }
+.dn-c-actmodal .dn-modal-badge{ margin-left:auto; margin-right:auto; }
+.dn-c-actmodal h3{ overflow-wrap:anywhere; padding:0 28px; }
+.dn-modal-x{ position:absolute; top:14px; right:14px; width:44px; height:44px; border-radius:50%; border:1.5px solid var(--dn-line-2); background:#fff; color:var(--dn-ink); display:grid; place-items:center; cursor:pointer; }
+.dn-modal-x:hover:not(:disabled){ border-color:var(--dn-blue); color:var(--dn-blue-ink); }
+.dn-modal-x .dn-ic{ width:18px; height:18px; flex-basis:18px; stroke-width:3; }
+.dn-c-actlist{ display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+.dn-c-actlist .dn-h-btn{ width:100%; min-height:48px; justify-content:center; }
+.dn-c-actdanger{ color:#B3341A; border-color:#F0C4BB; }
+.dn-c-actdanger:hover:not(:disabled){ background:#FBEAE6; border-color:#B3341A; }
+
+/* Tarjeta seleccionada (cursor encima, foco del teclado dentro del renglón o diálogo abierto): resalte suave con borde y halo; no cambia el tamaño ni mueve otras tarjetas. */
+.dn-c-row{ transition:border-color .18s ease, box-shadow .18s ease, background-color .18s ease; }
+.dn-c-row:hover, .dn-c-row:focus-within, .dn-c-row[data-selected]{
+  border-color:var(--dn-blue); background:#F7FAFF;
+  box-shadow:0 0 0 3px rgba(45,104,250,.16), 0 6px 18px rgba(14,17,22,.08);
+}
+.dn-c-row.dn-c-off:hover, .dn-c-row.dn-c-off:focus-within{ background:#F4F7FD; }
+/* Aparición progresiva al entrar en pantalla: solo si la persona no pidió menos movimiento. Una tarjeta ya vista no vuelve a ocultarse. */
+@media (prefers-reduced-motion:no-preference){
+  .dn-c-row{ transition:border-color .18s ease, box-shadow .18s ease, background-color .18s ease, opacity .32s ease, transform .32s ease; }
+  .dn-c-row.dn-c-pre{ opacity:0; transform:translateY(14px); }
+}
+@media (prefers-reduced-motion:reduce){
+  .dn-c-row, .dn-c-row.dn-c-pre{ transition:none; opacity:1; transform:none; }
+}
+.dn-c-actmodal .dn-modal-actions:empty{ display:none; }
+.dn-fx-hint{ margin-top:4px; }

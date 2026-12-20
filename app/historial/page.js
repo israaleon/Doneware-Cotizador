@@ -30,6 +30,7 @@ import { isExpiredOffer, todayMX, EXPIRED_PDF_BLOCK_MESSAGE, EXPIRED_LINK_SHARE_
 import RenewValidity from '@/components/RenewValidity'
 import QuoteSummary from '@/components/QuoteSummary'
 import { summaryKind } from '@/lib/quoteSummary'
+import { fiscalCompact, clientSnapshotOf } from '@/lib/fiscalDisplay'
 import {
   loadHistorialData, logHistorialFailures, createLoadTracker,
   HISTORIAL_LOAD_ERROR_MESSAGE, HISTORIAL_REFRESH_ERROR_MESSAGE,
@@ -478,6 +479,8 @@ export default function HistorialPage() {
     })
     const clientShown = shortName(q.client_name)
     const clientCut = clientShown !== (q.client_name || '')
+    // Tipo de persona · RFC · régimen GUARDADOS en esta cotización (revisión publicada o recibo), en una línea compacta; sin datos, no hay línea.
+    const fiscal = fiscalCompact(clientSnapshotOf(q))
     const typeLabel = !isReceipt && TYPE_LABEL[q.quote_type] ? TYPE_LABEL[q.quote_type] : ''
     // Nivel intermedio de la tarjeta: tipo de cotización; un recibo se identifica como tal y nombra la cotización a la que pertenece (related_folio).
     const typeLine = isReceipt ? (q.related_folio ? `Recibo de ${q.related_folio}` : 'Recibo') : typeLabel
@@ -525,6 +528,7 @@ export default function HistorialPage() {
             {clientCut && <span role="tooltip" id={`nm-${q.id}`} className="dn-h-ctip">{q.client_name}</span>}
           </div>
           <div className="dn-h-sub" title={sub}>{sub}</div>
+          {!fiscal.empty && <div className="dn-h-fisc" data-testid="h-fiscal" title={fiscal.title}>{fiscal.text}</div>}
           {typeLine && <div className="dn-h-type">{typeLine}</div>}
         </div>
         <div className="dn-h-total">{formatMoney(q.total, currencyOf(q))}</div>

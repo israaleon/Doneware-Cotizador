@@ -1,0 +1,81 @@
+/* app/donnie-select.css — selector (<select>) compartido de Donnie (N3-H). Un solo estilo para el control CERRADO y para el PANEL desplegable.
+   Control cerrado: únicamente elementos <select> de una sola opción (sin `multiple` ni `size`) dentro de .dn-shell; no toca inputs, textareas, botones ni listas.
+   Panel abierto (.dn-selp): lo dibuja components/DonnieSelectPanel.js (montado una vez en AuthGate) en lugar de la lista nativa del navegador; el <select>
+   nativo sigue siendo la fuente de verdad (valor, etiqueta accesible, eventos, teclado con el control cerrado). Las páginas públicas (/q/…, login) no
+   pasan por el marco Donnie y conservan el selector nativo. */
+.dn-shell select:not([multiple]):not([size]){
+  --dn-sel-r:14px;
+  --dn-sel-ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23566173' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6'/%3E%3C/svg%3E");
+  -webkit-appearance:none; appearance:none;
+  box-sizing:border-box; min-height:44px; max-width:100%;
+  padding:9px 40px 9px 14px; border:1.5px solid var(--dn-line-2); border-radius:var(--dn-sel-r);
+  background-color:#fff; background-image:var(--dn-sel-ico); background-repeat:no-repeat; background-position:right 14px center; background-size:14px 14px;
+  color:var(--dn-ink); font-family:inherit; font-size:14px; line-height:1.3; text-overflow:ellipsis; cursor:pointer;
+  transition:border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+/* Barras de filtros y paginadores: el selector es píldora, como la búsqueda y los chips que lo acompañan. */
+.dn-shell .dn-h-size select:not([multiple]):not([size]), .dn-shell .dn-q-fsel select:not([multiple]):not([size]){ --dn-sel-r:999px; padding-left:16px; }
+.dn-shell .dn-h-size select:not([multiple]):not([size]){ min-height:42px; height:42px; padding-top:0; padding-bottom:0; font-weight:700; }
+.dn-shell select:not([multiple]):not([size]):hover:not(:disabled){ border-color:#9AA6B8; }
+/* Apertura: el indicador gira cuando el navegador informa que la lista está abierta (:open); sin soporte, queda fijo hacia abajo. */
+@supports selector(:open){
+  .dn-shell select:not([multiple]):not([size]):open{ border-color:var(--dn-blue); --dn-sel-ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231F54D9' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10l4.5-4.5L12.5 10'/%3E%3C/svg%3E"); }
+}
+/* Foco (teclado o clic): el mismo borde azul y halo de los demás campos Donnie. */
+.dn-shell select:not([multiple]):not([size]):focus{ outline:none; border-color:var(--dn-blue); box-shadow:0 0 0 4px rgba(45,104,250,.18); }
+.dn-shell select:not([multiple]):not([size]):focus-visible{ outline:2px solid transparent; outline-offset:2px; }
+/* Error: `input-error` (convención existente) o aria-invalid. */
+.dn-shell select.input-error:not([multiple]):not([size]), .dn-shell select[aria-invalid="true"]:not([multiple]):not([size]){ border-color:var(--red); }
+.dn-shell select.input-error:not([multiple]):not([size]):focus, .dn-shell select[aria-invalid="true"]:not([multiple]):not([size]):focus{ border-color:var(--red); box-shadow:0 0 0 4px color-mix(in srgb, var(--red) 22%, transparent); }
+/* Deshabilitado. */
+.dn-shell select:not([multiple]):not([size]):disabled{
+  background-color:#F3F5F9; color:var(--dn-muted); border-color:var(--dn-line); cursor:not-allowed; opacity:1;
+  --dn-sel-ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23A3ADBD' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6'/%3E%3C/svg%3E");
+}
+.dn-shell select option{ color:var(--dn-ink); }
+.dn-shell select option:disabled{ color:var(--dn-muted); }
+/* Táctil: 16 px evita el acercamiento automático de iOS al enfocar; el alto de 44 px ya es el objetivo táctil mínimo. */
+@media (pointer:coarse){ .dn-shell select:not([multiple]):not([size]){ font-size:16px; } }
+/* Contraste forzado (Windows): se devuelve el control al sistema para que conserve su propia flecha y bordes. */
+@media (forced-colors:active){ .dn-shell select:not([multiple]):not([size]){ -webkit-appearance:auto; appearance:auto; background-image:none; padding-right:14px; } }
+@media (prefers-reduced-motion:reduce){ .dn-shell select:not([multiple]):not([size]){ transition:none; } }
+
+/* ---- Control abierto: mismo borde azul y chevrón hacia arriba que con :open, pero también donde el navegador no lo informa (el panel no es la lista nativa). ---- */
+.dn-shell select[data-dn-open]:not([multiple]):not([size]){
+  border-color:var(--dn-blue); box-shadow:0 0 0 4px rgba(45,104,250,.18);
+  --dn-sel-ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231F54D9' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10l4.5-4.5L12.5 10'/%3E%3C/svg%3E");
+}
+
+/* ---- Panel desplegable Donnie (en <body>, position:fixed: no lo recorta ninguna tarjeta ni diálogo) ---- */
+.dn-selp{
+  --dn-ink:#0E1116; --dn-muted:#566173; --dn-line:#E3E8F0; --dn-line-2:#CBD3DF; --dn-blue:#2D68FA; --dn-blue-ink:#1F54D9; --dn-blue-soft:#E8EFFF;
+  position:fixed; z-index:3000; box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+  padding:6px; background:#fff; color:var(--dn-ink); border:1.5px solid var(--dn-line-2); border-radius:16px;
+  box-shadow:0 18px 40px -14px rgba(14,17,22,.30), 0 4px 14px rgba(14,17,22,.08);
+  font-family:inherit; font-size:14px; line-height:1.3; scrollbar-width:thin;
+  animation:dn-selp-in .12s ease-out; transform-origin:top center;
+}
+.dn-selp[data-place="above"]{ transform-origin:bottom center; }
+@keyframes dn-selp-in{ from{ opacity:0; transform:translateY(-4px) scale(.98) } to{ opacity:1; transform:none } }
+.dn-selp[data-place="above"]{ animation-name:dn-selp-in-up }
+@keyframes dn-selp-in-up{ from{ opacity:0; transform:translateY(4px) scale(.98) } to{ opacity:1; transform:none } }
+.dn-selp-g{ padding:8px 12px 4px; font-size:11.5px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--dn-muted); }
+.dn-selp-o{
+  display:flex; align-items:center; justify-content:space-between; gap:12px; box-sizing:border-box; min-height:40px; padding:8px 12px; border-radius:11px;
+  cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; color:var(--dn-ink);
+}
+.dn-selp-t{ min-width:0; overflow-wrap:anywhere; }
+.dn-selp-ck{ flex:0 0 auto; color:var(--dn-blue-ink); }
+/* Resaltada (ratón o teclado): fondo azul suave. Con teclado además lleva anillo, para que el foco se vea. */
+.dn-selp-o[data-active="1"]{ background:#F1F5FF; }
+.dn-selp[data-kb="1"] .dn-selp-o[data-active="1"]{ background:var(--dn-blue-soft); box-shadow:inset 0 0 0 2px var(--dn-blue); }
+/* Elegida: texto azul y en negritas con marca de verificación. */
+.dn-selp-o[data-selected="1"]{ font-weight:700; color:var(--dn-blue-ink); }
+.dn-selp-o[data-selected="1"][data-active="1"]{ background:var(--dn-blue-soft); }
+.dn-selp-o[data-disabled="1"]{ color:#8A94A6; cursor:not-allowed; background:transparent; box-shadow:none; }
+/* Táctil: objetivo de 48 px y 16 px de letra. */
+@media (pointer:coarse){ .dn-selp{ font-size:16px; } .dn-selp-o{ min-height:48px; } }
+@media (max-width:480px){ .dn-selp{ border-radius:18px; } }
+/* Contraste forzado: colores del sistema. */
+@media (forced-colors:active){ .dn-selp{ border:2px solid CanvasText; } .dn-selp-o[data-active="1"]{ outline:2px solid Highlight; background:Canvas; } .dn-selp-o[data-selected="1"]{ forced-color-adjust:none; color:HighlightText; background:Highlight; } }
+@media (prefers-reduced-motion:reduce){ .dn-selp{ animation:none; } }

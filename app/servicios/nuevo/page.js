@@ -7,6 +7,8 @@ import { durationToMinutes } from '@/lib/serviceStatus'
 import { loadNewServiceTarget, validateQuoteForNewService, verifyQuoteForNewService } from '@/lib/serviceGuard'
 import { newServiceSyncAlertText, describeServiceWriteError, describeUnconfirmedOperation, isInfrastructureFailure } from '@/lib/serviceApiMessages'
 import { withDeadline, fetchServiceApi } from '@/lib/serviceRequest'
+import { fiscalCompact, clientSnapshotOf } from '@/lib/fiscalDisplay'
+import FiscalLines from '@/components/FiscalLines'
 
 function toDatetimeLocal(d) {
   if (!d) return ''
@@ -168,7 +170,10 @@ function NuevoServicioInner() {
             ready.quotes.map((q) => (
               <div key={q.id} className="hist-row" style={{ gridTemplateColumns: '1fr 2fr auto', cursor: 'pointer' }} onClick={() => pickQuote(q)}>
                 <div style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>{q.folio}</div>
-                <div>{q.client_name}</div>
+                <div>
+                  <div>{q.client_name}</div>
+                  {(() => { const f = fiscalCompact(clientSnapshotOf(q)); return f.empty ? null : <div className="muted" data-testid="pick-fiscal" title={f.title} style={{ fontSize: 12 }}>{f.text}</div> })()}
+                </div>
                 <button className="btn teal small">Elegir</button>
               </div>
             ))
@@ -191,6 +196,8 @@ function NuevoServicioInner() {
             <h3>Cliente</h3>
             <div style={{ fontSize: 14, fontWeight: 600 }}>{quote.client_name}</div>
             <div className="muted">{quote.client_phone} {quote.client_phone && quote.client_email ? '·' : ''} {quote.client_email}</div>
+            <FiscalLines snapshot={clientSnapshotOf(quote)} />
+            <div className="dn-fl-src">Datos guardados en la cotización {quote.folio}, no la ficha actual del cliente.</div>
           </div>
 
           <div className="panel">

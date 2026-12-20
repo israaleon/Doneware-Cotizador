@@ -13,6 +13,8 @@ import { nextFolio } from '@/lib/folio'
 import { triggerPdfDownload } from '@/lib/pdf'
 import { findOrCreateClient, searchClients } from '@/lib/clients'
 import { fetchAddresses, fetchContacts } from '@/lib/clientDetails'
+import FiscalFields from '@/components/FiscalFields'
+import { BLANK_FISCAL, fiscalFormFrom } from '@/lib/fiscalData'
 import {
   fetchCatalogItems, searchInItems, distinctCategories, getFavoriteIds, setFavorite,
   fetchUsageCounts, usageCountFor, sortByUsage,
@@ -73,7 +75,7 @@ function missingOptionalFields(draft) {
 function newDraft(config, initialType = '') {
   return {
     quoteType: initialType, // N3-A: la pantalla de selección abre el formulario con ?tipo=; sin él (o en ediciones) no cambia nada
-    client: { name: '', phone: '', email: '', address: '' },
+    client: { name: '', phone: '', email: '', address: '', ...BLANK_FISCAL }, // Tipo de persona, razón social, RFC y régimen: captura fiscal compartida con Clientes
     items: [],
     currency: 'MXN', // N3-C.3
     fxRate: '', // «1 USD = X MXN»: vacío hasta que la persona lo capture
@@ -244,9 +246,14 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
       // de la dirección de servicio). Es la línea base: abrirlo no cuenta como cambio. No crea cotización, cliente, folio ni PDF.
       if (draftRec) {
         const f = draftRec.form
+        // Un borrador guardado antes de la captura fiscal no trae esos campos: se toman de la ficha del cliente vinculado (si hay); en cualquier otro caso quedan vacíos.
+        let legacyRow = null
+        if (f.selectedClientId && f.draft.client && f.draft.client.kind === undefined) {
+          try { legacyRow = (await supabase.from('clients').select('*').eq('id', f.selectedClientId).single()).data || null } catch { legacyRow = null }
+        }
         setClientMode(f.clientMode)
         applyInitialServiceAddress({ origin: f.serviceAddress.origin, otherAddressId: f.serviceAddress.otherAddressId, manualAddress: f.serviceAddress.manualAddress, pending: f.serviceAddress.pending })
-        setLoadedDraft({ ...newDraft(config, f.draft.quoteType || ''), ...f.draft, items: (f.draft.items || []).map(normalizeItem) })
+        setLoadedDraft({ ...newDraft(config, f.draft.quoteType || ''), ...f.draft, client: { ...newDraft(config).client, ...(legacyRow ? fiscalFormFrom(legacyRow) : {}), ...f.draft.client }, items: (f.draft.items || []).map(normalizeItem) })
         if (f.selectedClientId) {
           const loadToken = clientRequestRef.current
           let ownedToken = loadToken
@@ -270,7 +277,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
         const normalizedItems = saved.items // el formulario es solo en español; el inglés publicado queda en la revisión y se reutiliza al guardar si el original no cambió
         setLoadedDraft({
           quoteType: editingRec.quote_type || '',
-          client: { name: editingRec.client_name || '', phone: editingRec.client_phone || '', email: editingRec.client_email || '', address: editingRec.client_address || '' },
+          client: { name: editingRec.client_name || '', phone: editingRec.client_phone || '', email: editingRec.client_email || '', address: editingRec.client_address || '', ...fiscalFormFrom(editingRec.client_snapshot) }, // los datos fiscales son los de la cotización (su propia copia), no los actuales del cliente
           items: normalizedItems,
           currency: saved.currency,
           fxRate: saved.fxRate,
@@ -328,6 +335,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
               phone: contact?.phone || client.phone || '',
               email: contact?.email || client.email || '',
               address: addr?.address || client.address || '',
+              ...fiscalFormFrom(client),
             },
           })
           setPreviewFolio(await previewNextFolio())
@@ -598,6 +606,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
           phone: contact?.phone || c.phone || '',
           email: contact?.email || c.email || '',
           address: addr?.address || c.address || '',
+          ...fiscalFormFrom(c),
         },
       }))
     } finally {
@@ -616,7 +625,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
     setSelectedAddressId(null)
     setSelectedContactId(null)
     setClientSuggestions([])
-    if (mode === 'nuevo') setDraft((d) => ({ ...d, client: { name: '', phone: '', email: '', address: '' } }))
+    if (mode === 'nuevo') setDraft((d) => ({ ...d, client: { name: '', phone: '', email: '', address: '', ...BLANK_FISCAL } }))
   }
   function handleAddressChange(addressId) {
     setSelectedAddressId(addressId)
@@ -773,12 +782,15 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
     })
   }
 
+  // Datos fiscales con los que se abrió el cliente: un valor histórico sin tocar no bloquea guardar (ver validateFiscal).
+  const fiscalOriginal = editingRec?.client_snapshot ? fiscalFormFrom(editingRec.client_snapshot) : (selectedClientRow ? fiscalFormFrom(selectedClientRow) : null)
+
   // Todas las reglas aplicables, juntas (lib/quoteFormValidation.js).
   function runValidation() {
     const resolved = requiresService ? resolveServiceAddress() : null
     return validateQuoteForm({
       draft, isNew: !editingRec, requiresService, serviceAddress: resolved ? resolved.address : '', servicePending: !!serviceAddressPending,
-      validityRow: editingRec || baseRow,
+      validityRow: editingRec || baseRow, fiscalOriginal,
       editing: !!editingRec, renewing, renewDays, today: serverToday, now: instantOfDay(serverToday),
     })
   }
@@ -886,7 +898,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
     })
     const companySnapshot = buildCompanySnapshot(publishConfig, effectiveQuoteType)
 
-    const clientId = selectedClientId || await findOrCreateClient(draft.client)
+    const clientId = selectedClientId || await findOrCreateClient(draft.client, draft.client)
 
     const payload = {
       client_id: clientId,
@@ -1240,6 +1252,13 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
               <input value={draft.client.address} onChange={(e) => updateClient('address', e.target.value)} />
             </div>
           </div>
+          <FiscalFields
+            rows idPrefix="dn-q-fx" value={draft.client} original={fiscalOriginal} submitted={attempted}
+            onChange={(patch) => setDraft((d) => ({ ...d, client: { ...d.client, ...patch } }))}
+          />
+          {selectedClientId && (
+            <div className="helptext" style={{ marginBottom: 8 }}>Los datos fiscales se guardan en esta cotización. Para cambiarlos en el registro del cliente, edítalo en Clientes.</div>
+          )}
           {selectedClientId && (clientAddresses.length > 0 || clientContacts.length > 0) && (
             <div className="fieldrow" style={{ marginTop: 0 }}>
               {clientAddresses.length > 0 && (
@@ -1542,7 +1561,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
           <div className="fieldrow">
             <div className="field">
               <label>Descuento</label>
-              <select value={draft.discountType} onChange={(e) => changeDiscountType(e.target.value)}>
+              <select aria-label="Tipo de descuento" value={draft.discountType} onChange={(e) => changeDiscountType(e.target.value)}>
                 <option value="percent">Porcentaje (%)</option>
                 <option value="amount">{usd ? 'Monto fijo (USD)' : 'Monto fijo ($)'}</option>
               </select>

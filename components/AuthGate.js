@@ -10,6 +10,7 @@
 // de Supabase y no se pinta dentro del marco interno (menú lateral). Solo esa forma de ruta: ver lib/publicRoutes.js.
 'use client'
 import { useEffect, useState } from 'react'
+import DonnieSelectPanel from '@/components/DonnieSelectPanel'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import { isPublicQuotePath } from '@/lib/publicRoutes'
@@ -44,6 +45,7 @@ export default function AuthGate({ sidebar, topbar, children }) {
   const shell = (
     <IdentityProvider key={pathname === '/login' ? 'login' : 'app'} enabled={pathname !== '/login'}>
       <div className="dn-shell">
+        <DonnieSelectPanel />
         {sidebar}
         <div className="main">
           {topbar}

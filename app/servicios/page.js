@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabaseClient'
 import { SERVICE_STATUS_LABEL as STATUS_LABEL, SERVICE_STATUS_BADGE as STATUS_BADGE } from '@/lib/serviceStatus'
 import { parseQuoteIdParam, filterKeyOf, loadServicesForList, resolveServicesListState, filterServicesForList } from '@/lib/serviceListFilter'
 import { isQuoteCancelled } from '@/lib/serviceGuard'
+import { fiscalCompact, clientSnapshotOf } from '@/lib/fiscalDisplay'
 
 const NO_SERVICES = [] // referencia estable para memoizar cuando no hay servicios
 
@@ -117,6 +118,7 @@ function ServiciosInner() {
               <div>
                 <div className="ell" title={s.quotes?.client_name}>{s.quotes?.client_name || 'Cliente'}</div>
                 <div className="muted ell">{s.quotes?.client_phone}</div>
+                {(() => { const f = fiscalCompact(clientSnapshotOf(s.quotes)); return f.empty ? null : <div className="muted ell" data-testid="svc-fiscal" title={f.title}>{f.text}</div> })()}
               </div>
               <div>
                 <div className="ell" title={s.service_type}>{s.service_type || 'Servicio'}</div>
