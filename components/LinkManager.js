@@ -146,7 +146,7 @@ export default function LinkManager({ rec, onClose, onChanged, rpc = defaultRpc 
   const labelState = rec.lifecycle_status === 'contratado' ? 'contratada (aceptada o marcada a mano)' : rec.lifecycle_status === 'cancelado' ? 'cancelada' : 'precontractual'
 
   const body = (
-    <div role="dialog" aria-modal="true" aria-labelledby="lm-title" data-testid="link-manager"
+    <div role="dialog" aria-modal="true" aria-labelledby="lm-title" data-testid="link-manager" className="dn-backdrop"
       style={{ position: 'fixed', inset: 0, background: 'rgba(15,20,27,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 16 }}
       onMouseDown={(e) => { if (e.target === e.currentTarget && !busyRef.current) onClose() }}>
       <div className="panel" style={{ width: 'min(680px, 100%)', maxHeight: '90vh', overflow: 'auto' }}>

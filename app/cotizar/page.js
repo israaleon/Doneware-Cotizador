@@ -23,6 +23,7 @@ import {
   computeRequiresServiceSuggestion, manualLine,
   withRecalculatedSubtotal, normalizeItem, buildClientSnapshot, buildCompanySnapshot,
 } from '@/lib/quoteSnapshot'
+import { catalogIdsOf, loadCatalogRows, refreshDraftItems, lineSyncNotes, draftSyncMessages, linePriceUpdated, updatedPriceIndexes } from '@/lib/draftRefresh'
 import { publishQuoteRevision } from '@/lib/quotePublication'
 import { initialServiceAddress, resolveServiceAddress as resolveServiceAddressFor, serviceAddressAfterClientChange } from '@/lib/serviceAddress'
 import { canEditQuote } from '@/lib/quoteLifecycle'
@@ -38,6 +39,8 @@ import { parseQuoteTypeParam, QUOTE_TYPE_CARDS } from '@/lib/quoteTypes'
 import { quoteTypeChangeEffects, quoteTypeLabel } from '@/lib/quoteTypeChange'
 import { addCatalogProduct, duplicateCatalogProducts, summarizeText } from '@/lib/quoteLines'
 import GuardedLink from '@/components/GuardedLink'
+import CatalogResultText from '@/components/CatalogResultText'
+import CatalogThumb from '@/components/CatalogThumb'
 import DonnieIcon, { DonnieTrash } from '@/components/DonnieIcon'
 import { languageColumns } from '@/lib/docTranslations'
 
@@ -138,6 +141,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
   const reservedIdRef = useRef(reservedQuoteId || (linkedRow ? linkedRow.id : null)) // N3-C.2: id de cotización YA reservado en el servidor para este borrador (ver ensureDraftQuoteRow)
   const [previewFolio, setPreviewFolio] = useState('')
   const [justAddedIdx, setJustAddedIdx] = useState(null)
+  const [catalogSync, setCatalogSync] = useState(null) // N3-I: resultado de poner al día un borrador reabierto con el Catálogo (lib/draftRefresh.js)
   // N3-C — «Tipo de cotización: [tipo] · Cambiar»: el panel de opciones abre solo si la cotización nueva aún no tiene tipo; el cambio que descartaría información
   // espera confirmación en typePending (nada se aplica hasta confirmar; Cancelar deja el formulario como estaba).
   const [typePanelOpen, setTypePanelOpen] = useState(!editingRec && !initialType)
@@ -212,11 +216,11 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
   const [debouncedText, setDebouncedText] = useState('')
   const [filterType, setFilterType] = useState('')
   const [filterCategory, setFilterCategory] = useState('')
-  const [openRes, setOpenRes] = useState({}) // resultados del buscador con el nombre completo desplegado { [itemId]: true }
   const [expanded, setExpanded] = useState({}) // conceptos con el nombre completo desplegado { [índice]: true }
   const [flash, setFlash] = useState({}) // confirmación breve de «+» { [itemId]: contador } (el contador reinicia la animación en clics seguidos)
   const [announce, setAnnounce] = useState('') // aviso para lectores de pantalla (agregado / eliminado)
   const linesRef = useRef(null)
+  const flashRef = useRef({ row: null, timer: 0 }) // resaltado breve del concepto al que se llegó desde el aviso de precios
   const ghostsRef = useRef(null)
   const flashCounter = useRef(0)
   const [dupNotice, setDupNotice] = useState('') // aviso al añadir un producto que una cotización histórica ya trae en varias filas
@@ -251,9 +255,19 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
         if (f.selectedClientId && f.draft.client && f.draft.client.kind === undefined) {
           try { legacyRow = (await supabase.from('clients').select('*').eq('id', f.selectedClientId).single()).data || null } catch { legacyRow = null }
         }
+        // N3-I: lo que viene del Catálogo (precio, título, descripción, unidad, imagen…) se pone al día por identificador; cantidad y lo capturado se conservan.
+        // Si la consulta falla o un producto ya no está disponible, su línea queda como se guardó y se dice por qué.
+        let items = (f.draft.items || []).map(normalizeItem)
+        const catalogIds = catalogIdsOf(items)
+        if (catalogIds.length) {
+          const synced = refreshDraftItems(items, await loadCatalogRows(supabase, catalogIds), f.draft.currency)
+          if (!active) return
+          items = synced.items
+          setCatalogSync(synced.sync)
+        }
         setClientMode(f.clientMode)
         applyInitialServiceAddress({ origin: f.serviceAddress.origin, otherAddressId: f.serviceAddress.otherAddressId, manualAddress: f.serviceAddress.manualAddress, pending: f.serviceAddress.pending })
-        setLoadedDraft({ ...newDraft(config, f.draft.quoteType || ''), ...f.draft, client: { ...newDraft(config).client, ...(legacyRow ? fiscalFormFrom(legacyRow) : {}), ...f.draft.client }, items: (f.draft.items || []).map(normalizeItem) })
+        setLoadedDraft({ ...newDraft(config, f.draft.quoteType || ''), ...f.draft, client: { ...newDraft(config).client, ...(legacyRow ? fiscalFormFrom(legacyRow) : {}), ...f.draft.client }, items })
         if (f.selectedClientId) {
           const loadToken = clientRequestRef.current
           let ownedToken = loadToken
@@ -562,6 +576,23 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
   // Idioma del documento: ya no se elige ni se traduce (la traducción automática quedó diferida). Toda versión nueva sale en español, en MXN o en USD;
   // una cotización histórica publicada en inglés se conserva tal cual y su nueva versión sale en español.
   const prevInEnglish = baseRow?.doc_lang === 'en'
+  const syncMessages = draftSyncMessages(draft.items, catalogSync, draft.currency)
+  const updatedLines = updatedPriceIndexes(draft.items, catalogSync, draft.currency) // posiciones de los conceptos con precio actualizado (aviso y «Siguiente cambio»)
+  // Lleva al concepto número `n` de los actualizados (da la vuelta al final), lo resalta un momento y deja el foco en «Siguiente cambio» (o en el aviso, si es el único),
+  // para recorrerlos solo con el teclado. Con «reducir movimiento» el desplazamiento es inmediato.
+  function goToPriceChange(n) {
+    if (!updatedLines.length || !linesRef.current) return
+    const row = linesRef.current.children[updatedLines[n % updatedLines.length]]
+    const note = row && row.querySelector('[data-price-note]')
+    if (!note) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    note.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+    ;(note.querySelector('button') || note).focus({ preventScroll: true })
+    clearTimeout(flashRef.current.timer)
+    if (flashRef.current.row) flashRef.current.row.classList.remove('dn-q-flash')
+    row.classList.add('dn-q-flash')
+    flashRef.current = { row, timer: setTimeout(() => row.classList.remove('dn-q-flash'), 2200) }
+  }
 
   // ---------- Cliente ----------
   function updateClient(field, value) {
@@ -1028,7 +1059,6 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
   const isServiceType = draft.quoteType === 'instalacion' || draft.quoteType === 'servicio'
   const serviceIsFixed = isServiceType && requiresService
   const showInstallTime = draft.quoteType !== 'venta' // el valor se conserva en memoria al ocultarse
-  const LONG_NAME = 44 // buscador: a partir de aquí el nombre puede ocupar más de 2 líneas en móvil: se ofrece «Ver completo»
   const hasQuery = searchText.trim() !== '' && debouncedText.trim() !== '' // sin consulta no se lista nada (los filtros solos no muestran resultados)
   const dupProducts = duplicateCatalogProducts(draft.items)
   const addButton = (item) => (
@@ -1111,6 +1141,16 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
             {editingRec ? <>Es un borrador de la edición de <strong>{editingRec.folio}</strong>: la cotización publicada no cambia hasta que la publiques.</> : 'Todavía no se ha publicado ninguna cotización.'}
             {draftRec.baseChanged ? ' Atención: la cotización publicada cambió después de guardar este borrador; al publicar se usará la versión vigente como base.' : ''}
           </span>
+        </div>
+      )}
+
+      {syncMessages.length > 0 && (
+        <div className="editbanner dn-q-syncbanner" role="status" data-testid="draft-sync">
+          {syncMessages.map((m, i) => (i === 0 && updatedLines.length ? (
+            <button key={m} type="button" className="dn-q-syncgo" data-testid="sync-go" onClick={() => goToPriceChange(0)}>
+              <span>{m}</span> <b>{updatedLines.length > 1 ? 'Ver el primer cambio' : 'Ver el cambio'}</b>
+            </button>
+          ) : <span key={m}>{m}</span>))}
         </div>
       )}
 
@@ -1408,15 +1448,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
                   <div className="dn-q-empty">No hay productos o servicios que coincidan.</div>
                 ) : searchResults.map((item) => (
                   <div key={item.id} className="dn-q-crow" role="listitem">
-                    <div className="dn-q-cname">
-                      <div className={`dn-q-cname-t ${openRes[item.id] ? 'is-open' : ''}`} title={item.name}>{item.name}</div>
-                      {item.description && <div className="dn-q-cdesc" title={item.description}>{item.description}</div>}
-                      {String(item.name || '').length > LONG_NAME && (
-                        <button type="button" className="dn-q-more" aria-expanded={!!openRes[item.id]} onClick={() => setOpenRes((o) => ({ ...o, [item.id]: !o[item.id] }))}>
-                          {openRes[item.id] ? 'Ver menos' : 'Ver completo'}
-                        </button>
-                      )}
-                    </div>
+                    <CatalogResultText name={item.name} description={item.description} imagePath={item.image_path} />
                     {usd ? (
                       <span className="dn-q-cprice"><span className="dn-nb">{noRate ? 'USD —' : formatMoney(suggestUsd(item.price, rate.text), 'USD')}</span><small className="dn-nb">{formatMxnCode(item.price)}</small></span>
                     ) : <span className="dn-q-cprice">{fmt(item.price)}</span>}
@@ -1451,9 +1483,10 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
                 <div key={idx} className={`dn-q-line ${idx === justAddedIdx ? 'just-added' : ''}`} data-source={it.source || 'manual'}>
                   <div className="dn-q-lname">
                     <span className="dn-q-lbl">{it.source === 'catalog' ? 'Concepto del catálogo' : 'Concepto manual'}</span>
+                    {it.image_path && <div className="dn-q-limg" data-testid="line-image"><CatalogThumb path={it.image_path} alt={`Imagen del concepto ${idx + 1}`} size={64} /></div>}
                     {(() => {
-                      // Presentación de título y descripción (N3-C; la separación definitiva del catálogo es de N3-E):
-                      //  - con descripción separada (it.description): título completo y resumen de la descripción (≤68 caracteres);
+                      // Presentación de título y descripción (N3-C; el catálogo guarda la descripción por separado desde N3-I, y se copia al concepto como texto de SOLO LECTURA):
+                      //  - con descripción separada (it.description, copiada del catálogo): título editable y resumen de la descripción (≤68 caracteres) con «Ver completo»; es interna: no sale en el PDF ni en los envíos;
                       //  - con un solo texto combinado (todos los conceptos actuales): ese texto se muestra resumido y se despliega para consultarlo y editarlo.
                       // El texto guardado no se recorta nunca; solo cambia lo que se muestra.
                       const hasDesc = typeof it.description === 'string' && it.description.trim() !== ''
@@ -1492,6 +1525,18 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
                       )
                     })()}
                     {fieldError(`items.${idx}.name`, itemErr(idx, 'name'))}
+                    {linePriceUpdated(it, catalogSync, draft.currency) && (
+                      <div className="dn-q-linenote dn-q-updated" data-price-note data-testid="line-price-updated" tabIndex={-1}>
+                        <span>Estás viendo el precio actualizado</span>
+                        {updatedLines.length > 1 && (
+                          <span className="dn-q-nextwrap">
+                            <span data-testid="change-pos">{updatedLines.indexOf(idx) + 1} de {updatedLines.length}</span>
+                            <button type="button" className="dn-q-next" data-testid="next-change" onClick={() => goToPriceChange(updatedLines.indexOf(idx) + 1)}>Siguiente cambio</button>
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {lineSyncNotes(it, catalogSync, draft.currency).map((n) => <div key={n} className="dn-q-linenote" data-testid="line-sync">{n}</div>)}
                   </div>
                   <div className="dn-q-lprice">
                     <span className="dn-q-lbl">{usd ? 'Precio unitario (USD)' : 'Precio unitario'}</span>

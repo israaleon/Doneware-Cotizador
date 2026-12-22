@@ -71,7 +71,7 @@ export default function RenewValidity({ rec, config, onClose, onDone }) {
   function finish() { if (phase === 'done' && onDone) onDone(); onClose() }
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="rv-title" data-testid="renew-dialog"
+    <div role="dialog" aria-modal="true" aria-labelledby="rv-title" data-testid="renew-dialog" className="dn-backdrop"
       style={{ position: 'fixed', inset: 0, background: 'rgba(15,20,27,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 16 }}
       onMouseDown={(e) => { if (e.target === e.currentTarget && !busyRef.current) finish() }}>
       <div className="panel" style={{ width: 'min(560px, 100%)', maxHeight: '90vh', overflow: 'auto' }}>

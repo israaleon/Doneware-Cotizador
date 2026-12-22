@@ -1,0 +1,177 @@
+/* app/donnie-catalogo.css — rediseño de «Catálogo y precios» (ronda Donnie, N3-I).
+   Solo adiciones, bajo el prefijo dn-k-*. Reutiliza, sin tocarlos, los patrones de Clientes y de «Mis cotizaciones»: dn-h-head, dn-h-search, dn-h-fchip, dn-h-chip, dn-h-pager,
+   dn-h-empty, dn-h-notice, dn-h-btn, dn-c-skel (esqueleto), dn-c-fg/dn-c-fl/dn-c-groups (grupos de filtros con título), dn-q-star (favorito) y DonnieModal.
+   Lección de Clientes: los botones de texto de las acciones NO llevan min-width:0 (ninguno puede quedar más angosto que su texto). */
+
+/* ---------- Tarjeta de producto ---------- */
+.dn-k-row{
+  background:#fff; border:1px solid var(--dn-line); border-radius:18px; box-shadow:0 1px 2px rgba(14,17,22,.06); padding:12px 16px;
+  display:grid; align-items:center; column-gap:14px; row-gap:10px; min-width:0;
+}
+/* Franja inferior (tablet y móvil): una línea separa la identidad del producto de sus datos secundarios, el precio y las acciones. */
+.dn-k-row::before{ content:""; grid-area:sep; align-self:stretch; height:1px; background:var(--dn-line); }
+.dn-k-data{ grid-area:data; min-width:0; }
+.dn-k-data .dn-k-meta{ margin-top:0; }
+.dn-k-row:hover{ border-color:var(--dn-line-2); }
+.dn-k-off{ background:#F9FAFC; }
+.dn-k-id{ grid-area:id; display:flex; flex-wrap:wrap; align-content:flex-start; align-items:flex-start; gap:6px 10px; min-width:0; }
+.dn-k-id .dn-q-star{ margin-top:2px; }
+.dn-k-ico{ width:44px; height:44px; flex:0 0 44px; border-radius:14px; background:var(--dn-blue-soft); color:var(--dn-blue-ink); display:grid; place-items:center; }
+.dn-k-ico[data-type="servicio"]{ background:var(--dn-orange-soft); color:#B4530A; }
+.dn-k-ico .dn-ic{ width:22px; height:22px; flex-basis:22px; }
+.dn-k-off .dn-k-ico{ background:var(--dn-gray-soft); color:var(--dn-gray-ink); }
+.dn-k-who{ min-width:0; flex:1 1 0; }
+.dn-k-title{ font-weight:700; font-size:15px; line-height:1.3; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
+.dn-k-desc{ margin-top:3px; font-size:13px; line-height:1.4; color:var(--dn-muted); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
+.dn-k-meta{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-top:7px; min-width:0; }
+.dn-k-meta .dn-h-chip{ max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.dn-k-sku{ font-size:12.5px; color:var(--dn-muted); overflow-wrap:anywhere; }
+/* Tablet y móvil: el SKU sale del grupo de etiquetas y ocupa su propio renglón, pegado a la línea. Sin SKU no hay elemento, así que no queda hueco. */
+.dn-k-sku-top{ flex:0 0 100%; min-width:0; margin-bottom:-4px; font-size:11.5px; line-height:1.35; letter-spacing:.2px; }
+@media (max-width:1439.98px){ .dn-k-meta .dn-k-sku-meta{ display:none; } }
+/* «Usado X veces»: la misma etiqueta que tipo y categoría (.dn-h-chip), en naranja con letras negras. */
+.dn-k-meta .dn-h-chip.dn-k-used{ background:var(--dn-orange); color:#000; }
+.dn-k-tags{ display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+.dn-k-tag{ font-size:12px; font-weight:600; color:var(--dn-blue-ink); background:var(--dn-blue-soft); border-radius:999px; padding:3px 10px; overflow-wrap:anywhere; }
+.dn-k-off .dn-k-tag{ background:var(--dn-gray-soft); color:var(--dn-gray-ink); }
+.dn-k-price{ grid-area:price; display:flex; flex-direction:column; min-width:0; }
+.dn-k-price b{ font-size:18px; letter-spacing:-.3px; white-space:nowrap; }
+.dn-k-price span{ font-size:12.5px; color:var(--dn-muted); }
+.dn-k-st{ grid-area:state; text-align:right; }
+.dn-k-acts{ grid-area:acts; display:flex; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
+.dn-k-acts .dn-h-btn{ min-height:42px; padding:0 16px; }
+
+/* Móvil (<768): acciones a todo el ancho; «Editar» y «⋯»/«Reactivar» parten de su ancho natural y reparten el espacio sobrante. */
+@media (max-width:767.98px){
+  .dn-k-row{ position:relative; padding:14px 14px 12px; }
+  .dn-k-title{ font-size:16px; }
+  /* Móvil: la estrella de favoritos va en la esquina superior derecha de la tarjeta (fuera del flujo) y el texto reserva ese espacio (44 px de la estrella + 6 px de margen)
+     para que ni un título largo ni los chips se le monten. Sigue siendo el mismo botón: mismo orden de tabulación, aria-pressed y foco visible (el aro de 3 px cabe dentro de la tarjeta). */
+  .dn-k-id .dn-q-star{ position:absolute; top:6px; right:6px; margin:0; z-index:1; }
+  .dn-k-who{ padding-right:44px; }
+  /* Arriba: identidad. Franja: datos (en las filas que hagan falta) con el precio a la derecha. Abajo: estado, «Editar» y «⋯». */
+  .dn-k-row{ grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:"id id id" "sep sep sep" "data data price" "state acts acts"; column-gap:10px; }
+  .dn-k-price{ align-self:end; justify-self:end; text-align:right; align-items:flex-end; }
+  .dn-k-st{ justify-self:start; }
+  .dn-k-acts{ justify-content:stretch; flex-wrap:nowrap; gap:6px; }
+  .dn-k-acts > .dn-h-btn{ flex:1 1 auto; padding:0 10px; font-size:13.5px; }
+  .dn-k-acts .dn-btn-icon{ flex:0 0 44px; }
+}
+/* Tablet y escritorio angosto (768–1439): favorito en la esquina superior derecha y el estado justo debajo, ambos al borde derecho (el texto reserva ese espacio);
+   abajo, los datos a la izquierda y el precio junto a «Editar» y «⋯» a la derecha. El botón de favorito es el mismo: mismo orden de tabulación, aria-pressed y foco. */
+@media (min-width:768px) and (max-width:1439.98px){
+  .dn-k-row{ position:relative; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"id id id" "sep sep sep" "data price acts"; }
+  .dn-k-id{ min-height:60px; } /* caben la estrella y el estado sin tocar la línea */
+  .dn-k-id .dn-q-star{ position:absolute; top:2px; right:4px; margin:0; z-index:1; } /* el icono queda alineado con el borde del contenido (16 px) */
+  .dn-k-who, .dn-k-sku-top{ padding-right:88px; }
+  .dn-k-st{ grid-area:auto; position:absolute; top:46px; right:16px; }
+  .dn-k-price{ text-align:right; align-items:flex-end; justify-self:end; }
+  .dn-k-acts{ flex-wrap:nowrap; }
+  .dn-k-acts > *{ flex:0 0 auto; }
+}
+/* Escritorio ancho (≥1440): todo en una sola franja, con los datos bajo la descripción (diseño de referencia). «id» y sus hijos pasan a la rejilla de la tarjeta;
+   las filas elásticas de arriba y abajo centran el bloque de texto frente a la imagen, el precio y las acciones. */
+@media (min-width:1440px){
+  .dn-k-row{ grid-template-columns:auto auto minmax(0,1fr) 158px 96px auto; grid-template-rows:minmax(0,1fr) auto auto minmax(0,1fr); column-gap:10px; row-gap:0;
+    grid-template-areas:"star thumb . price state acts" "star thumb text price state acts" "star thumb data price state acts" "star thumb . price state acts"; }
+  .dn-k-row::before{ display:none; }
+  .dn-k-id{ display:contents; }
+  .dn-k-id .dn-q-star{ grid-area:star; align-self:center; }
+  .dn-k-id > .dn-thumb, .dn-k-id > .dn-k-ico{ grid-area:thumb; align-self:center; }
+  .dn-k-who{ grid-area:text; }
+  .dn-k-sku-top{ display:none; }
+  .dn-k-data .dn-k-meta{ margin-top:7px; }
+  .dn-k-price{ margin-left:8px; text-align:right; align-items:flex-end; }
+  .dn-k-st{ margin-left:8px; justify-self:end; align-self:center; }
+  .dn-k-acts{ margin-left:8px; flex-wrap:nowrap; }
+  .dn-k-acts > *{ flex:0 0 auto; }
+}
+
+/* ---------- Filtros ---------- */
+.dn-k-catfilter select{ --dn-sel-r:999px; min-width:200px; max-width:100%; }
+@media (max-width:767.98px){
+  .dn-k-catfilter select{ width:100%; }
+}
+
+/* ---------- Diálogo de alta y edición ---------- */
+.dn-modal.dn-k-modal{ position:relative; max-width:680px; text-align:left; }
+.dn-k-modal .dn-modal-badge{ display:none; } /* el título ya dice qué es; sin el icono el formulario cabe mejor en pantallas bajas */
+.dn-k-modal h3{ overflow-wrap:anywhere; padding-right:52px; margin-bottom:14px; }
+.dn-k-modal .dn-modal-body p{ margin:0 0 12px; }
+.dn-k-form{ display:grid; gap:14px; text-align:left; }
+.dn-k-form .field{ margin:0; min-width:0; }
+.dn-k-form .field label{ display:block; font-size:12.5px; color:var(--dn-muted); font-weight:650; margin-bottom:6px; }
+.dn-k-form input:not([type="checkbox"]), .dn-k-form textarea{ width:100%; box-sizing:border-box; border:1.5px solid var(--dn-line-2); border-radius:14px; padding:10px 14px; background:#fff; font:inherit; font-size:14px; color:var(--dn-ink); min-height:44px; }
+.dn-k-form textarea{ resize:vertical; line-height:1.4; }
+.dn-k-form input:focus, .dn-k-form textarea:focus{ outline:none; border-color:var(--dn-blue); box-shadow:0 0 0 4px rgba(45,104,250,.18); }
+.dn-k-form input[aria-invalid="true"], .dn-k-form textarea[aria-invalid="true"]{ border-color:var(--red); }
+.dn-k-form input[aria-invalid="true"]:focus, .dn-k-form textarea[aria-invalid="true"]:focus{ box-shadow:0 0 0 4px color-mix(in srgb, var(--red) 22%, transparent); }
+.dn-k-form .fielderr{ color:#A61F14; font-size:13px; margin-top:6px; line-height:1.35; }
+.dn-k-form .helptext{ color:var(--dn-muted); font-size:12.5px; margin:6px 0 0; line-height:1.4; }
+.dn-k-count{ margin-top:4px; font-size:12px; color:var(--dn-muted); text-align:right; }
+.dn-k-count[data-over="true"]{ color:#A61F14; font-weight:700; }
+.dn-k-grid{ display:grid; gap:14px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.dn-k-wide{ grid-column:1 / -1; }
+.dn-k-spec{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px; gap:8px; margin-bottom:8px; align-items:center; }
+.dn-k-specdel{ width:44px; height:44px; }
+.dn-k-modal .dn-modal-err{ text-align:left; }
+/* Pie fijo: «Cancelar» y «Guardar» siempre a la vista aunque el formulario sea más alto que la pantalla. */
+.dn-k-modal .dn-modal-actions{ position:sticky; bottom:-26px; margin:16px -26px -26px; padding:12px 26px 26px; background:#fff; border-top:1px solid var(--dn-line); z-index:2; }
+.dn-k-btns{ display:flex; gap:8px; justify-content:flex-end; width:100%; }
+.dn-k-btns .dn-h-btn{ width:auto; min-width:120px; }
+.dn-k-discard{ display:grid; gap:8px; width:100%; padding:14px; border-radius:18px; background:#FBEAE6; color:#7A2410; text-align:left; }
+.dn-k-discard b{ font-size:15px; }
+.dn-k-discard .dn-k-btns{ margin-top:4px; }
+.dn-k-hint{ font-size:13px; color:var(--dn-muted); margin-top:12px; }
+@media (max-width:359.98px){ .dn-k-grid{ grid-template-columns:minmax(0,1fr); } }
+@media (max-width:767.98px){
+  .dn-modal-ov:has(.dn-k-modal){ padding:0; align-items:stretch; }
+  .dn-modal.dn-k-modal{ max-width:none; border-radius:0; max-height:none; height:100%; padding:20px 16px 16px; }
+  .dn-k-modal .dn-modal-actions{ bottom:-16px; margin:16px -16px -16px; padding:12px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .dn-k-spec{ grid-template-columns:minmax(0,1fr) 44px; }
+  .dn-k-spec input:nth-child(2){ grid-column:1; }
+  .dn-k-spec .dn-k-specdel{ grid-column:2; grid-row:1 / span 2; align-self:start; }
+  .dn-k-btns{ flex-direction:column-reverse; }
+  .dn-k-btns .dn-h-btn{ width:100%; min-height:48px; }
+}
+
+/* Miniaturas (Catálogo, buscador y líneas del Cotizador): la imagen se ve completa, sin recortar ni deformar. */
+.dn-thumb{ position:relative; display:inline-grid; place-items:center; flex-shrink:0; overflow:hidden; border:1px solid var(--dn-line); border-radius:12px; background:#fff; }
+/* La imagen se ancla a la caja: con height:100% dentro de la rejilla, una imagen alta crecía más que la caja y se recortaba. */
+.dn-thumb img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
+.dn-thumb-fail{ font-weight:700; color:var(--dn-muted); }
+.dn-q-cname-img{ display:flex; align-items:flex-start; gap:10px; }
+.dn-q-ctext{ min-width:0; flex:1 1 auto; }
+.dn-q-limg{ margin-bottom:8px; }
+/* «Ver resumen»: miniatura junto al concepto que tiene imagen; sin imagen la fila queda compacta como siempre. */
+.dn-s-named{ display:flex; align-items:flex-start; gap:10px; min-width:0; }
+.dn-s-named > span:last-child{ min-width:0; overflow-wrap:anywhere; }
+
+/* Borrador reabierto: avisos de actualización desde el Catálogo (general y por línea). */
+.dn-q-syncbanner{ display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+.dn-q-linenote{ margin-top:6px; padding:8px 11px; border-radius:12px; background:var(--dn-orange-soft); border:1px solid #F5C99B; color:#6B2D00; font-size:12.5px; line-height:1.45; }
+/* «Estás viendo el precio actualizado»: aviso de la línea y recorrido de los cambios. */
+.dn-q-updated{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; font-weight:700; }
+.dn-q-updated:focus{ outline:none; }
+.dn-q-updated:focus-visible{ outline:3px solid var(--dn-blue); outline-offset:2px; }
+.dn-q-nextwrap{ display:inline-flex; align-items:center; gap:10px; margin-left:auto; font-weight:600; white-space:nowrap; }
+.dn-q-next{ min-height:34px; padding:0 14px; border:1.5px solid #C97A35; border-radius:999px; background:#fff; color:#6B2D00; font:inherit; font-weight:700; cursor:pointer; }
+.dn-q-next:focus-visible, .dn-q-syncgo:focus-visible{ outline:3px solid var(--dn-blue); outline-offset:2px; }
+.dn-q-syncbanner .dn-q-syncgo{ display:block; width:100%; min-height:32px; margin:0; padding:0; border:0; border-radius:8px; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.dn-q-syncgo b{ text-decoration:underline; white-space:nowrap; }
+/* Resaltado breve del concepto al que se llega (sin animación obligatoria: con «reducir movimiento» aparece y desaparece). */
+.dn-q-lines .dn-q-line{ transition:box-shadow .3s, border-color .3s; }
+.dn-q-lines .dn-q-line.dn-q-flash{ border-color:var(--dn-orange); box-shadow:0 0 0 4px rgba(255,122,26,.45); }
+@media (prefers-reduced-motion:reduce){ .dn-q-lines .dn-q-line{ transition:none; } }
+@media (max-width:767.98px){ .dn-q-next{ min-height:44px; } }
+
+/* «Ver completo» de la tarjeta y campo de imagen del formulario */
+.dn-k-desc.is-open{ display:block; -webkit-line-clamp:unset; line-clamp:unset; white-space:pre-line; }
+.dn-k-more{ min-height:32px; }
+.dn-k-flabel{ display:block; margin-bottom:6px; font-size:13px; font-weight:600; }
+.dn-k-imgrow{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.dn-k-noimg{ display:grid; place-items:center; width:96px; height:96px; border:1.5px dashed var(--dn-line-2); border-radius:12px; font-size:12.5px; color:var(--dn-muted); }
+.dn-k-imgbtns{ display:flex; gap:8px; flex-wrap:wrap; }
+@media (max-width:767.98px){
+  .dn-k-more, .dn-k-imgbtns .dn-h-btn{ min-height:44px; }
+}

@@ -14,6 +14,7 @@ import { formatYmdEs } from '@/lib/quoteValidity'
 import { mexicoCityDate } from '@/lib/quoteRevision'
 import { SERVICE_STATUS_LABEL, SERVICE_STATUS_BADGE } from '@/lib/serviceStatus'
 import { QUOTE_TYPE_CARDS } from '@/lib/quoteTypes'
+import CatalogThumb from './CatalogThumb'
 import DonnieIcon from './DonnieIcon'
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -146,7 +147,11 @@ function Body({ data, draft, now }) {
             <tbody>
               {s.items.map((it, i) => (
                 <tr key={i}>
-                  <td className="dn-s-name">{it.name || NA}</td>
+                  <td className="dn-s-name">
+                    {it.image_path ? (
+                      <span className="dn-s-named"><CatalogThumb path={it.image_path} size={44} alt={`Imagen del concepto ${i + 1}`} /><span>{it.name || NA}</span></span>
+                    ) : (it.name || NA)}
+                  </td>
                   <td data-label="Cantidad">{it.qty === null ? NA : `${it.qty}${it.unit ? ` ${it.unit}` : ''}`}</td>
                   <td data-label="Precio">{money(it.price)}</td>
                   <td data-label="Importe">{money(it.subtotal)}</td>

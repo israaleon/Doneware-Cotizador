@@ -57,6 +57,15 @@
   .dn-c-acts{ gap:8px; flex-wrap:nowrap; justify-content:flex-end; margin-top:8px; padding-top:10px; border-top:1px solid var(--dn-line); }
   .dn-c-acts > *{ flex:0 0 auto; }
 }
+/* Tablet (768–1439): mismo patrón que las tarjetas de Catálogo — favorito en la esquina superior derecha y el estado justo debajo, ambos al borde derecho.
+   La tercera columna (88 px) queda reservada para ellos, así que nombre, razón social, contacto y dirección nunca se solapan con la estrella ni con «Activo/Inactivo».
+   Es el mismo botón de favorito (mismo orden de tabulación, aria-pressed y foco); solo cambia su posición. Las acciones conservan su franja. */
+@media (min-width:768px) and (max-width:1439.98px){
+  .dn-c-row{ position:relative; }
+  .dn-c-id{ min-height:64px; } /* caben la estrella (44) y el estado debajo sin cruzar la franja de acciones */
+  .dn-c-id .dn-q-star{ position:absolute; top:2px; right:4px; margin:0; z-index:1; } /* el icono queda alineado con el borde del contenido (16 px) */
+  .dn-c-st{ grid-area:auto; position:absolute; top:46px; right:16px; }
+}
 @media (min-width:1440px){
   .dn-c-row{ grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 88px 420px; grid-template-areas:"id contact state acts" "id addr state acts"; row-gap:2px; column-gap:18px; }
   .dn-c-st{ align-self:center; }
@@ -66,7 +75,13 @@
   .dn-c-row{ grid-template-columns:minmax(260px,1.2fr) minmax(190px,1fr) minmax(170px,1fr) 88px 420px; grid-template-areas:"id contact addr state acts"; row-gap:8px; }
 }
 @media (max-width:767.98px){
-  .dn-c-row{ padding:14px 14px 12px; row-gap:10px; }
+  .dn-c-row{ position:relative; padding:14px 14px 12px; row-gap:10px; grid-template-columns:minmax(0,1fr); grid-template-areas:"id" "contact" "addr" "acts"; }
+  /* Mismo patrón que tablet y Catálogo: favorito en la esquina superior derecha y el estado justo debajo, ambos al borde derecho (14 px del contenido).
+     El bloque del nombre reserva su ancho (76 px) y mide al menos 66 px, así que ni el nombre ni la razón social se solapan con ellos ni el estado cruza la línea del contacto.
+     Es el mismo botón de favorito (aria-pressed, foco y orden de tabulación). */
+  .dn-c-id{ padding-right:76px; min-height:66px; }
+  .dn-c-id .dn-q-star{ position:absolute; top:4px; right:2px; margin:0; z-index:1; }
+  .dn-c-st{ grid-area:auto; position:absolute; top:48px; right:14px; }
   .dn-c-name{ font-size:16px; white-space:normal; overflow-wrap:anywhere; }
   .dn-c-contact > div{ line-height:1.5; }
   .dn-c-contact{ border-top:1px solid var(--dn-line); padding-top:10px; }
