@@ -45,6 +45,13 @@
 .dn-a-time b{ font-size:20px; letter-spacing:-.4px; font-variant-numeric:tabular-nums; line-height:1.1; }
 .dn-a-time span{ white-space:nowrap; font-size:12.5px; color:var(--dn-muted); font-variant-numeric:tabular-nums; }
 .dn-a-time[data-none="1"] b{ font-size:15px; color:var(--dn-muted); font-weight:700; }
+/* Servicio que empieza y termina en fechas distintas: inicio y fin, cada uno con su hora y su fecha */
+.dn-a-time[data-multi="1"]{ gap:10px; }
+.dn-a-time p{ margin:0; display:flex; flex-direction:column; gap:1px; }
+.dn-a-time small{ font-size:11.5px; font-weight:700; color:var(--dn-muted); }
+.dn-a-range{ display:flex; flex-wrap:wrap; gap:4px 22px; margin:0 0 14px; font-size:13.5px; font-weight:700; font-variant-numeric:tabular-nums; }
+.dn-cal-end{ display:block; font-style:normal; font-size:11px; line-height:1.25; font-variant-numeric:tabular-nums; }
+.dn-cal-range{ display:flex; flex-direction:column; font-size:12.5px; font-weight:700; font-variant-numeric:tabular-nums; }
 .dn-a-main{ grid-area:main; min-width:0; }
 .dn-a-client{ font-weight:700; font-size:15px; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .dn-a-meta{ color:var(--dn-muted); font-size:13.5px; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -86,6 +93,7 @@
   .dn-a-card{ grid-template-columns:minmax(0,1fr); grid-template-areas:"time" "st" "main" "acts"; row-gap:10px; }
   .dn-a-time{ flex-direction:row; align-items:baseline; gap:8px; white-space:nowrap; }
   .dn-a-time b{ font-size:19px; }
+  .dn-a-time[data-multi="1"]{ gap:32px; align-items:flex-start; }
   .dn-a-st{ justify-content:flex-start; }
   .dn-a-acts{ justify-content:stretch; }
 }

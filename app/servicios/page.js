@@ -11,7 +11,7 @@ import { parseQuoteIdParam, filterKeyOf, loadServicesForList, resolveServicesLis
 import { isQuoteCancelled } from '@/lib/serviceGuard'
 import { fiscalCompact, clientSnapshotOf } from '@/lib/fiscalDisplay'
 import { syncViewOf } from '@/lib/serviceSyncView'
-import { TABS, countsOf, filterByTab, groupByDay, timeLabel, endLabel, dayKey } from '@/lib/agendaView'
+import { TABS, countsOf, filterByTab, groupByDay, timeLabel, endLabel, multiDayRange, dayKey } from '@/lib/agendaView'
 import { fetchCalendarConnection } from '@/lib/calendarConnection'
 import { saveView, loadView, setOrigin, shouldRestore } from '@/lib/navReturn'
 import DonnieIcon from '@/components/DonnieIcon'
@@ -27,6 +27,7 @@ function Card({ s, selected, onToggle, onOpen }) {
   const sync = syncViewOf(s)
   const fiscal = fiscalCompact(clientSnapshotOf(s.quotes))
   const end = endLabel(s)
+  const range = multiDayRange(s.start_at, s.duration_minutes)
   const attn = sync.attention && !cancelledContract
   return (
     <div className="dn-a-card" data-testid="svc-card" data-id={s.id} data-status={s.status} data-sync={sync.key} data-attn={attn ? '1' : undefined} data-ro={cancelledContract ? '1' : undefined} data-selected={selected ? '1' : undefined}
@@ -38,9 +39,15 @@ function Card({ s, selected, onToggle, onOpen }) {
         onToggle(s.id)
       }}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(s.id) } }}>
-      <div className="dn-a-time" data-none={s.start_at ? undefined : '1'}>
-        <b>{s.start_at ? timeLabel(s.start_at) : 'Sin fecha'}</b>
-        {s.start_at && end ? <span>a las {end}</span> : null}
+      <div className="dn-a-time" data-none={s.start_at ? undefined : '1'} data-multi={range ? '1' : undefined}>
+        {range ? [['Inicia', range.start, 'svc-start'], ['Termina', range.end, 'svc-end']].map(([label, side, testid]) => (
+          <p key={label} data-testid={testid}><small>{label}</small><b>{side.time}</b><span>{side.date}</span></p>
+        )) : (
+          <>
+            <b>{s.start_at ? timeLabel(s.start_at) : 'Sin fecha'}</b>
+            {s.start_at && end ? <span>a las {end}</span> : null}
+          </>
+        )}
       </div>
       <div className="dn-a-main">
         <div className="dn-a-client" title={s.quotes?.client_name}>{s.quotes?.client_name || 'Cliente'}</div>
@@ -231,6 +238,13 @@ function ServiciosInner() {
     )
   } else if (mode === 'calendario') {
     body = <ServiceCalendar services={shown} undated={undated} now={now} month={month} onMonth={setMonthPick} onOpen={openService} />
+  } else if (!shown.length && tab === 'hoy' && counts.en_curso) {
+    body = (
+      <div className="dn-h-empty" data-testid="svc-empty-filter">
+        <b>No hay otros servicios hoy. En curso: {counts.en_curso}.</b>
+        <button type="button" className="dn-h-btn" onClick={() => setTab('en_curso')}>Ver en curso</button>
+      </div>
+    )
   } else if (!shown.length) {
     body = (
       <div className="dn-h-empty" data-testid="svc-empty-filter">
@@ -243,7 +257,7 @@ function ServiciosInner() {
       <div className="dn-a-days" data-testid="svc-days" data-sel={selId ? '1' : undefined}>
         {groups.map((g) => (
           <section key={g.key} aria-labelledby={`dn-a-d-${g.key}`} data-day={g.key}>
-            <h2 className="dn-a-day" id={`dn-a-d-${g.key}`} data-today={g.key === today ? '1' : undefined} data-past={g.kind === 'day' && g.key < today ? '1' : undefined}>
+            <h2 className="dn-a-day" id={`dn-a-d-${g.key}`} data-today={g.key === today || g.kind === 'running' ? '1' : undefined} data-past={g.kind === 'day' && g.key < today ? '1' : undefined}>
               {g.title}{g.sub ? <small>{g.sub}</small> : null}<span className="dn-h-n">{g.items.length}</span>
             </h2>
             <div className="dn-a-cards">{g.items.map((s) => <Card key={s.id} s={s} selected={selId === s.id} onToggle={toggleSel} onOpen={openService} />)}</div>

@@ -1452,12 +1452,14 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
                     {usd ? (
                       <span className="dn-q-cprice"><span className="dn-nb">{noRate ? 'USD —' : formatMoney(suggestUsd(item.price, rate.text), 'USD')}</span><small className="dn-nb">{formatMxnCode(item.price)}</small></span>
                     ) : <span className="dn-q-cprice">{fmt(item.price)}</span>}
-                    <button type="button" className={`dn-q-star ${favoriteIds.has(item.id) ? 'is-fav' : ''}`}
-                      title={favoriteIds.has(item.id) ? 'Quitar de favoritos' : 'Marcar como favorito'}
-                      aria-label={favoriteIds.has(item.id) ? `Quitar de favoritos: ${item.name}` : `Marcar como favorito: ${item.name}`}
-                      aria-pressed={favoriteIds.has(item.id)} onClick={() => toggleCatalogFavorite(item)} disabled={!userId}
-                    ><DonnieIcon name="star" /></button>
-                    {addButton(item)}
+                    <span className="dn-q-cacts">
+                      <button type="button" className={`dn-q-star ${favoriteIds.has(item.id) ? 'is-fav' : ''}`}
+                        title={favoriteIds.has(item.id) ? 'Quitar de favoritos' : 'Marcar como favorito'}
+                        aria-label={favoriteIds.has(item.id) ? `Quitar de favoritos: ${item.name}` : `Marcar como favorito: ${item.name}`}
+                        aria-pressed={favoriteIds.has(item.id)} onClick={() => toggleCatalogFavorite(item)} disabled={!userId}
+                      ><DonnieIcon name="star" /></button>
+                      {addButton(item)}
+                    </span>
                   </div>
                 ))}
               </div>

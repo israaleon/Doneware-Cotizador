@@ -17,8 +17,8 @@ import { clientSnapshotOf } from '@/lib/fiscalDisplay'
 import { syncViewOf, describeSyncNotice, describeRescheduleFailure, classifySyncError } from '@/lib/serviceSyncView'
 import { fetchCalendarConnection, describeConnection, syncContextOf } from '@/lib/calendarConnection'
 import { validateServiceForm, statusAfterDateChange, planSave, isReschedule, nonScheduleChanged, NEEDS_DATE } from '@/lib/serviceFormRules'
-import { dateTimeLabel } from '@/lib/agendaView'
-import { toBusinessInput, instantFromInput } from '@/lib/businessTime'
+import { dateTimeLabel, multiDayRange, rangeLines } from '@/lib/agendaView'
+import { toBusinessInput, instantFromInput, fromBusinessInput } from '@/lib/businessTime'
 import FiscalLines from '@/components/FiscalLines'
 import DonnieIcon from '@/components/DonnieIcon'
 import DonnieDateTime from '@/components/DonnieDateTime'
@@ -161,6 +161,7 @@ export default function EditarServicioPage() {
   const notice = describeSyncNotice(service, syncCtx())
   const hasEvent = !!service.google_event_id
   const durationMinutes = durationToMinutes(form.durationValue, form.durationUnit) || 60
+  const range = multiDayRange(fromBusinessInput(form.startAt), durationMinutes) // solo si empieza y termina en fechas distintas
   const plan = planSave(service, form)
   const currentLocal = toBusinessInput(service.start_at)
   const rescheduling = !readOnly && isReschedule(service, form, currentLocal)
@@ -464,6 +465,7 @@ export default function EditarServicioPage() {
                 </div>
               </div>
             </div>
+            {range ? <p className="dn-a-range" data-testid="svc-range">{rangeLines(range).map((line) => <span key={line}>{line}</span>)}</p> : null}
             <div className="field">
               <label htmlFor="sv-dir">Dirección del servicio</label>
               <input id="sv-dir" value={form.address} onChange={(e) => setField({ address: e.target.value })} />

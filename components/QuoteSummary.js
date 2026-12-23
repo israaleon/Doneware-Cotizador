@@ -13,7 +13,7 @@ import { isPrecontractual } from '@/lib/quoteLifecycle'
 import { formatYmdEs } from '@/lib/quoteValidity'
 import { mexicoCityDate } from '@/lib/quoteRevision'
 import { SERVICE_STATUS_LABEL, SERVICE_STATUS_BADGE } from '@/lib/serviceStatus'
-import { BUSINESS_TZ } from '@/lib/businessTime'
+import { multiDayRange, scheduleLines } from '@/lib/agendaView'
 import { QUOTE_TYPE_CARDS } from '@/lib/quoteTypes'
 import CatalogThumb from './CatalogThumb'
 import DonnieIcon from './DonnieIcon'
@@ -22,7 +22,11 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
 const NA = 'No disponible'
 const TYPE = Object.fromEntries(QUOTE_TYPE_CARDS.map((t) => [t.value, t]))
 const day = (instant) => (instant ? formatYmdEs(mexicoCityDate(instant)) : '')
-const dayTime = (instant) => new Date(instant).toLocaleString('es-MX', { timeZone: BUSINESS_TZ, dateStyle: 'short', timeStyle: 'short' })
+// Horario de un servicio: inicio y fin en dos renglones si cambia de día; en el mismo día, uno compacto.
+const scheduleText = (s) => {
+  const lines = scheduleLines(s.startAt, s.durationMinutes)
+  return multiDayRange(s.startAt, s.durationMinutes) ? lines : lines.map((l) => `Fecha programada: ${l}`)
+}
 
 function Field({ label, children, wide = false, testId }) {
   return (
@@ -61,21 +65,34 @@ function ServiceState({ row, services }) {
   }
   const chip = (status) => <span className={`dn-h-chip dn-t-${SERVICE_STATUS_BADGE[status] || 'neutral'}`}>{SERVICE_STATUS_LABEL[status] || 'Estado no reconocido'}</span>
   const cal = (sync) => (sync && sync.label ? <span className={`dn-h-chip dn-t-${sync.tone}`} data-testid="s-cal-chip" title={sync.title}>Calendar: {sync.label}</span> : null)
-  if (services.length === 1) { const one = describeServices(services)[0]; return <div className="dn-s-chips">{chip(services[0].status)}{cal(one.sync)}</div> }
+  if (services.length === 1) {
+    const one = describeServices(services)[0]
+    return (
+      <>
+        <div className="dn-s-chips">{chip(services[0].status)}{cal(one.sync)}</div>
+        {scheduleText(one).map((text) => <p key={text} className="dn-s-muted" data-testid="s-range">{text}</p>)}
+      </>
+    )
+  }
   // Varios servicios: cada estado va junto al servicio al que pertenece; sueltos parecerían contradecirse.
   return (
     <>
       <p className="dn-s-muted" data-testid="s-service-summary">{serviceCountsText(services)}.</p>
       <ul className="dn-s-srvs">
-        {describeServices(services).map((s) => (
-          <li key={s.id} data-testid="s-service-item" data-status={s.status}>
-            <div>
-              <b>Servicio {s.number}: {s.type}</b>
-              <span>{[s.origin, s.startAt ? `Fecha programada: ${dayTime(s.startAt)}` : 'Sin fecha programada'].filter(Boolean).join(' · ')}</span>
-            </div>
-            <span className="dn-s-chips">{chip(s.status)}{cal(s.sync)}</span>
-          </li>
-        ))}
+        {describeServices(services).map((s) => {
+          const times = scheduleText(s)
+          const line = [s.origin, times.length > 1 ? '' : times[0] || 'Sin fecha programada'].filter(Boolean).join(' · ')
+          return (
+            <li key={s.id} data-testid="s-service-item" data-status={s.status}>
+              <div>
+                <b>Servicio {s.number}: {s.type}</b>
+                {line ? <span>{line}</span> : null}
+                {times.length > 1 ? times.map((text) => <span key={text} data-testid="s-range">{text}</span>) : null}
+              </div>
+              <span className="dn-s-chips">{chip(s.status)}{cal(s.sync)}</span>
+            </li>
+          )
+        })}
       </ul>
     </>
   )
