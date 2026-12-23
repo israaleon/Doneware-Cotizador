@@ -9,6 +9,8 @@
 // Teclado (con el panel abierto; el foco se queda en el <select>): ↑ ↓ Inicio Fin RePág AvPág mueven la opción resaltada · Enter o Espacio la eligen ·
 // Escape cierra SIN elegir y NO cierra el diálogo que contenga al selector · Tab cierra y sigue el orden normal · letras = búsqueda por prefijo.
 // Abrir con el control cerrado: clic, Espacio, Enter, Alt+↓/↑ o F4. Táctil: toque abre; las opciones miden ≥ 48 px; se elige con un toque y se puede desplazar la lista.
+// Las filas visibles al abrir aparecen en orden, ROW_STEP_MS entre una y otra (la primera al abrir). Es solo opacidad: el panel mide lo mismo desde el principio y
+// se puede elegir o usar el teclado desde el primer momento; la fila que se resalta con teclado o cursor se muestra enseguida. Con «reducir movimiento» no hay animación.
 // El panel es `position: fixed` en <body>: no lo recorta ninguna tarjeta ni diálogo; se abre hacia arriba si abajo no cabe y se acota a la pantalla.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -16,6 +18,7 @@ import { createPortal } from 'react-dom'
 const GAP = 6
 const EDGE = 8
 const MAX_H = 340
+const ROW_STEP_MS = 100
 
 // Solo selectores de una opción habilitados, dentro del marco Donnie o de un diálogo (los diálogos se montan con createPortal en <body>, fuera de .dn-shell, p. ej. «Gestionar enlace»).
 function eligible(el) {
@@ -52,22 +55,37 @@ function commit(sel, value) {
   sel.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
+// Aparición en orden de las filas que se ven al abrir; las que quedan fuera del panel ya están cuando se llega a ellas.
+function staggerRows(panel) {
+  const current = panel.querySelector('[data-active="1"]')
+  if (current && current.scrollIntoView) current.scrollIntoView({ block: 'nearest' })
+  const top = panel.scrollTop, bottom = top + panel.clientHeight
+  let step = 0
+  for (const row of panel.children) {
+    if (row.offsetTop + row.offsetHeight <= top || row.offsetTop >= bottom) continue
+    row.style.animationDelay = `${step * ROW_STEP_MS}ms`
+    row.setAttribute('data-step', String(step))
+    step += 1
+  }
+}
+
 export default function DonnieSelectPanel() {
   const uid = useId()
-  const [view, setView] = useState(null) // { items, active, name, kb } mientras está abierto
+  const [view, setView] = useState(null) // { items, active, name, kb, seq, moved } mientras está abierto
   const panelRef = useRef(null)
   const api = useRef({})
 
   useEffect(() => {
     let cur = null // { sel, items, buf, bufAt }
+    let seq = 0 // cada apertura es un panel nuevo: se coloca y anima desde cero
     const id = `dn-selp-${uid.replace(/[^a-zA-Z0-9_-]/g, '')}`
 
     const enabled = () => cur.items.map((it, i) => (it.kind === 'option' && !it.disabled ? i : -1)).filter((i) => i >= 0)
-    const show = (active, kb) => {
+    const show = (active, kb, moved = true) => {
       cur.active = active
       const it = cur.items[active]
       if (it) cur.sel.setAttribute('aria-activedescendant', `${id}-${active}`)
-      setView({ items: cur.items, active, name: accessibleName(cur.sel), kb: !!kb })
+      setView({ items: cur.items, active, name: accessibleName(cur.sel), kb: !!kb, seq: cur.seq, moved })
     }
     const close = () => {
       if (!cur) return
@@ -80,11 +98,11 @@ export default function DonnieSelectPanel() {
       if (cur) close()
       const items = readItems(sel)
       if (!items.some((i) => i.kind === 'option')) return
-      cur = { sel, items, buf: '', bufAt: 0, active: 0 }
+      cur = { sel, items, buf: '', bufAt: 0, active: 0, seq: ++seq }
       sel.setAttribute('aria-haspopup', 'listbox'); sel.setAttribute('aria-expanded', 'true'); sel.setAttribute('aria-controls', id); sel.setAttribute('data-dn-open', '1')
       const selectedAt = items.findIndex((i) => i.kind === 'option' && i.selected && !i.disabled)
       const first = enabled()[0]
-      show(selectedAt >= 0 ? selectedAt : first ?? 0, kb)
+      show(selectedAt >= 0 ? selectedAt : first ?? 0, kb, false)
     }
     const choose = (i) => {
       if (!cur) return
@@ -218,19 +236,25 @@ export default function DonnieSelectPanel() {
   }, [uid])
 
   // Posición: después de pintar la lista (para medir su alto) y cada vez que se abre.
-  const opened = !!view
-  useLayoutEffect(() => { if (opened && api.current.reposition) api.current.reposition() }, [opened])
+  const openSeq = view ? view.seq : 0
+  useLayoutEffect(() => {
+    const p = panelRef.current
+    if (!openSeq || !p) return
+    if (api.current.reposition) api.current.reposition()
+    staggerRows(p)
+  }, [openSeq])
   // La opción resaltada siempre queda a la vista.
   useEffect(() => {
     if (!view || !panelRef.current) return
     const el = panelRef.current.querySelector('[data-active="1"]')
+    if (el && view.moved) el.setAttribute('data-lit', '1') // resaltada con teclado o cursor: se muestra ya, aunque no le haya llegado su turno
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' })
   }, [view])
 
   if (!view || typeof document === 'undefined') return null
   const base = `dn-selp-${uid.replace(/[^a-zA-Z0-9_-]/g, '')}`
   return createPortal(
-    <div ref={panelRef} id={base} className="dn-selp" role="listbox" aria-label={view.name || undefined} data-testid="dn-select-panel" data-kb={view.kb ? '1' : '0'} style={{ visibility: 'hidden' }}>
+    <div key={view.seq} ref={panelRef} id={base} className="dn-selp" role="listbox" aria-label={view.name || undefined} data-testid="dn-select-panel" data-kb={view.kb ? '1' : '0'} style={{ visibility: 'hidden' }}>
       {view.items.map((it, i) => it.kind === 'group' ? (
         <div key={`g${i}`} className="dn-selp-g" role="presentation">{it.label}</div>
       ) : (

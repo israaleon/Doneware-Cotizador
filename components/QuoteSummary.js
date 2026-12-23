@@ -13,6 +13,7 @@ import { isPrecontractual } from '@/lib/quoteLifecycle'
 import { formatYmdEs } from '@/lib/quoteValidity'
 import { mexicoCityDate } from '@/lib/quoteRevision'
 import { SERVICE_STATUS_LABEL, SERVICE_STATUS_BADGE } from '@/lib/serviceStatus'
+import { BUSINESS_TZ } from '@/lib/businessTime'
 import { QUOTE_TYPE_CARDS } from '@/lib/quoteTypes'
 import CatalogThumb from './CatalogThumb'
 import DonnieIcon from './DonnieIcon'
@@ -21,7 +22,7 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
 const NA = 'No disponible'
 const TYPE = Object.fromEntries(QUOTE_TYPE_CARDS.map((t) => [t.value, t]))
 const day = (instant) => (instant ? formatYmdEs(mexicoCityDate(instant)) : '')
-const dayTime = (instant) => new Date(instant).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'short', timeStyle: 'short' })
+const dayTime = (instant) => new Date(instant).toLocaleString('es-MX', { timeZone: BUSINESS_TZ, dateStyle: 'short', timeStyle: 'short' })
 
 function Field({ label, children, wide = false, testId }) {
   return (
@@ -59,7 +60,8 @@ function ServiceState({ row, services }) {
     return <p className="dn-s-muted">{stateOf(row) === 'cotizacion' ? 'Todavía no hay servicio registrado.' : 'Sin servicio registrado.'}</p>
   }
   const chip = (status) => <span className={`dn-h-chip dn-t-${SERVICE_STATUS_BADGE[status] || 'neutral'}`}>{SERVICE_STATUS_LABEL[status] || 'Estado no reconocido'}</span>
-  if (services.length === 1) return <div className="dn-s-chips">{chip(services[0].status)}</div>
+  const cal = (sync) => (sync && sync.label ? <span className={`dn-h-chip dn-t-${sync.tone}`} data-testid="s-cal-chip" title={sync.title}>Calendar: {sync.label}</span> : null)
+  if (services.length === 1) { const one = describeServices(services)[0]; return <div className="dn-s-chips">{chip(services[0].status)}{cal(one.sync)}</div> }
   // Varios servicios: cada estado va junto al servicio al que pertenece; sueltos parecerían contradecirse.
   return (
     <>
@@ -71,7 +73,7 @@ function ServiceState({ row, services }) {
               <b>Servicio {s.number}: {s.type}</b>
               <span>{[s.origin, s.startAt ? `Fecha programada: ${dayTime(s.startAt)}` : 'Sin fecha programada'].filter(Boolean).join(' · ')}</span>
             </div>
-            {chip(s.status)}
+            <span className="dn-s-chips">{chip(s.status)}{cal(s.sync)}</span>
           </li>
         ))}
       </ul>

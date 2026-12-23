@@ -4,7 +4,7 @@
 // (a diferencia de "Cancelado", este estatus sí espera que más adelante se
 // vuelva a agendar).
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
-import { deleteEvent } from '@/lib/googleCalendar'
+import { retireServiceEvent } from '@/lib/serviceEventCleanup'
 import { apiError, loadQuoteForGuard, guardOperation, updateFailure, logApi } from '@/lib/serviceApiGuard'
 
 export async function POST(request) {
@@ -28,22 +28,16 @@ export async function POST(request) {
     const blocked = guardOperation('clear', service, quote)
     if (blocked) return apiError(blocked)
 
-    let eventDeleted = false
-    let deleteFailed = false
-    if (service.google_event_id && service.calendar_owner) {
-      try { await deleteEvent(service.calendar_owner, service.google_event_id); eventDeleted = true }
-      catch { deleteFailed = true /* si falla borrar el evento, igual limpiamos el servicio localmente */ }
-    }
+    // P1 — el servicio queda sin fecha, pero la referencia al evento solo se borra cuando Google confirma que ya no existe. Si no, se conserva (con el
+    // servicio marcado) para reintentar el retiro: volver a llamar esta ruta es idempotente.
+    const retired = await retireServiceEvent(service)
+    const pending = retired.state === 'pending'
+    const eventDeleted = retired.state === 'deleted' || retired.state === 'already_gone'
 
-    const saved = updateFailure(await supabaseAdmin.from('services').update({
-      status: 'pendiente_agendar',
-      start_at: null,
-      google_event_id: null,
-      google_event_link: null,
-      sync_status: 'no_agendado',
-      sync_error: null,
-      updated_at: new Date().toISOString(),
-    }).eq('id', serviceId).select('id'))
+    const update = { status: 'pendiente_agendar', start_at: null, updated_at: new Date().toISOString() }
+    if (!pending) Object.assign(update, { google_event_id: null, google_event_link: null, sync_status: 'no_agendado', sync_error: null })
+    else Object.assign(update, { sync_status: 'error', sync_error: retired.error || service.sync_error || 'Google Calendar no confirmó la eliminación del evento.' })
+    const saved = updateFailure(await supabaseAdmin.from('services').update(update).eq('id', serviceId).select('id'))
 
     if (saved) {
       // Si el evento ya se eliminó en Google pero la base no cambió, la discrepancia se reporta (no se oculta):
@@ -53,7 +47,7 @@ export async function POST(request) {
       return apiError(saved.code, extra)
     }
 
-    return Response.json({ ok: true, ...(deleteFailed ? { calendarWarning: 'event_delete_failed' } : {}) })
+    return Response.json({ ok: true, ...(pending ? { calendarWarning: retired.unrecorded ? 'event_check_pending' : 'event_delete_failed' } : {}) })
   } catch (err) {
     return Response.json({ error: err.message || 'Error inesperado.' }, { status: 500 })
   }

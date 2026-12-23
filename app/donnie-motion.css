@@ -1,24 +1,25 @@
 /* app/donnie-motion.css — movimiento COMPARTIDO de la aplicación interna (ronda Donnie, ajustes visuales de N3-C.2).
    Solo CSS (más el indicador de navegación de components/Sidebar.js). No toca la página pública /q/[token], el PDF ni los documentos históricos: todo cuelga de .dn-shell.
    Reglas generales:
+   - Tarjetas y registros: aparición al entrar en pantalla, renglón por renglón con 60 ms entre renglones (components/DonnieReveal.js; estilos al final).
    - Cada bloque principal se anima UNA vez, cuando su elemento aparece (animación CSS al crearse el nodo): escribir, recalcular, abrir menús o recibir datos no crean nodos nuevos
-     de estos bloques, así que no la reinician. Las filas de listas NO se animan (no hay esperas por tener muchas filas) y el escalonado se limita a 6 pasos (≤ 330 ms en total).
+     de estos bloques, así que no la reinician. En estos bloques el escalonado se limita a 6 pasos (≤ 360 ms en total).
    - El contenido nunca queda oculto esperando JavaScript: la animación es CSS y termina siempre en el estado normal (fill-mode: backwards, sin transform residual).
    - prefers-reduced-motion: sin animaciones ni transiciones (las reglas de .dn-shell ya lo hacen; se repite aquí para que el archivo se explique solo). */
 
 @keyframes dn-appear{ from{ opacity:0; transform:scale(.965); } to{ opacity:1; transform:none; } }
 
-.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters){
+.dn-shell .main :is(.dn-hero, .dn-section:not(.dn-card), .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters){
   animation:dn-appear .32s cubic-bezier(.2,.7,.3,1) backwards;
-  animation-delay:calc(var(--dn-i, 0) * 55ms);
+  animation-delay:calc(var(--dn-i, 0) * 60ms);
 }
 /* Escalonado de arriba hacia abajo según la posición entre hermanos (tope: 6 pasos) */
-.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(2){ --dn-i:1; }
-.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(3){ --dn-i:2; }
-.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(4){ --dn-i:3; }
-.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(5){ --dn-i:4; }
-.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(6){ --dn-i:5; }
-.dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(n+7){ --dn-i:6; }
+.dn-shell .main :is(.dn-hero, .dn-section:not(.dn-card), .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(2){ --dn-i:1; }
+.dn-shell .main :is(.dn-hero, .dn-section:not(.dn-card), .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(3){ --dn-i:2; }
+.dn-shell .main :is(.dn-hero, .dn-section:not(.dn-card), .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(4){ --dn-i:3; }
+.dn-shell .main :is(.dn-hero, .dn-section:not(.dn-card), .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(5){ --dn-i:4; }
+.dn-shell .main :is(.dn-hero, .dn-section:not(.dn-card), .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(6){ --dn-i:5; }
+.dn-shell .main :is(.dn-hero, .dn-section:not(.dn-card), .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters):nth-child(n+7){ --dn-i:6; }
 
 /* Tarjetas de navegación (Inicio, Cotizador, Nueva cotización): crecen un poco al pasar el mouse. El crecimiento es un transform (no mueve a los vecinos, cabe en el espacio entre
    tarjetas) y sube de capa para no quedar bajo la tarjeta de al lado; el mouse no cambia nada en pantallas táctiles. */
@@ -42,8 +43,21 @@
 .dn-side .dn-items .dn-link, .dn-side .dn-items .dn-future{ position:relative; z-index:1; }
 
 @media (prefers-reduced-motion:reduce){
-  .dn-shell .main :is(.dn-hero, .dn-section, .dn-card, .panel, .dn-entry-card, .dn-type-card, .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters){ animation:none; }
+  .dn-shell .main :is(.dn-hero, .dn-section:not(.dn-card), .dn-q-totals, .dn-hist > .dn-h-head, .dn-hist > .dn-h-filters){ animation:none; }
   .dn-tile, .dn-entry-card, .dn-type-card{ transition:none; }
   .dn-tile:hover, .dn-entry-card:hover, .dn-type-card:hover, .dn-tile:focus-visible, .dn-entry-card:focus-visible, .dn-type-card:focus-visible{ transform:none; }
   .dn-side .dn-ind{ transition:none !important; }
+}
+
+/* Aparición de tarjetas y registros (components/DonnieReveal.js). data-rv: 0 = aún no entra en pantalla · 1 = apareciendo · done = ya apareció.
+   La entrada usa opacity y translate (no transform) para no chocar con el resalte al pasar el cursor. */
+@keyframes dn-rv{ from{ opacity:0; translate:0 14px; } to{ translate:0 0; } }
+.dn-shell [data-rv="0"]{ opacity:0 !important; }
+.dn-shell [data-rv="1"]{ animation:dn-rv .36s cubic-bezier(.2,.7,.2,1) var(--rv-d, 0ms) backwards !important; }
+@media (prefers-reduced-motion:reduce){
+  .dn-shell [data-rv="0"]{ opacity:1 !important; }
+  .dn-shell [data-rv="1"]{ animation:none !important; }
+}
+@media print{
+  .dn-shell [data-rv="0"]{ opacity:1 !important; }
 }

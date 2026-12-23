@@ -1,6 +1,6 @@
 // app/api/services/sync-calendar/route.js
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
-import { createEvent, updateEvent, deleteEvent } from '@/lib/googleCalendar'
+import { syncServiceEvent, deleteEvent } from '@/lib/googleCalendar'
 import { apiError, loadQuoteForGuard, guardOperation, updateFailure, logApi } from '@/lib/serviceApiGuard'
 
 function buildDescription({ client, quote, service }) {
@@ -50,21 +50,22 @@ export async function POST(request) {
     // El evento vive en el calendario de quien lo creó originalmente
     // (calendar_owner), no de quien esté editando ahora — así nunca se crea
     // un segundo evento en otro calendario al reprogramar.
+    // P2/P3 — el id del evento se deriva del servicio (no se duplica al reintentar) y un evento borrado en Google se recupera.
     const calendarOwner = service.calendar_owner || userData.user.id
     const hadEvent = Boolean(service.google_event_id)
     const eventData = { title, description, startAt: service.start_at, durationMinutes: service.duration_minutes, location: service.address }
 
     let result
     try {
-      result = hadEvent
-        ? await updateEvent(calendarOwner, service.google_event_id, eventData)
-        : await createEvent(calendarOwner, eventData)
+      result = await syncServiceEvent(calendarOwner, { serviceId: service.id, eventId: service.google_event_id, eventData, allowRecreate: !hadEvent || !!service.calendar_owner })
     } catch (calErr) {
       // El servicio ya existe en la base de datos aunque esto falle — nunca
       // se pierde, solo queda marcado para reintentar.
       const marked = updateFailure(await supabaseAdmin.from('services').update({
         sync_status: 'error',
         sync_error: calErr.message,
+        // Si Google pudo haber creado el evento, el reintento (de cualquier persona) debe ir al MISMO calendario.
+        ...(calErr.ambiguous && !service.calendar_owner ? { calendar_owner: calendarOwner } : {}),
         updated_at: new Date().toISOString(),
       }).eq('id', serviceId).select('id'))
       if (marked) {
@@ -88,7 +89,7 @@ export async function POST(request) {
       // Google ya se modificó pero la base NO quedó actualizada. Nunca se responde éxito.
       const extra = {}
       let compensation = 'none'
-      if (!hadEvent) {
+      if (result.createdNow) {
         // Evento recién creado por ESTA petición: se intenta retirar (solo ése; jamás un evento preexistente).
         try { await deleteEvent(calendarOwner, result.eventId); compensation = 'removed'; extra.calendarCompensated = true }
         catch {
@@ -107,7 +108,7 @@ export async function POST(request) {
       return apiError(saved.code, extra)
     }
 
-    return Response.json({ ok: true, eventLink: result.eventLink })
+    return Response.json({ ok: true, eventLink: result.eventLink, calendarEvent: result.outcome })
   } catch (err) {
     return Response.json({ error: err.message || 'Error inesperado.' }, { status: 500 })
   }

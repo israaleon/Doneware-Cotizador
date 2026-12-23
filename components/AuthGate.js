@@ -11,6 +11,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import DonnieSelectPanel from '@/components/DonnieSelectPanel'
+import DonnieReveal from '@/components/DonnieReveal'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import { isPublicQuotePath } from '@/lib/publicRoutes'
@@ -46,6 +47,7 @@ export default function AuthGate({ sidebar, topbar, children }) {
     <IdentityProvider key={pathname === '/login' ? 'login' : 'app'} enabled={pathname !== '/login'}>
       <div className="dn-shell">
         <DonnieSelectPanel />
+        <DonnieReveal />
         {sidebar}
         <div className="main">
           {topbar}

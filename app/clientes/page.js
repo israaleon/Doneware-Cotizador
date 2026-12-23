@@ -35,9 +35,6 @@ export default function ClientesPage() {
   const [notice, setNotice] = useState(null) // { tone, text }
   const [menuFor, setMenuFor] = useState(null) // cliente cuyo diálogo de acciones «⋯» está abierto
   const openerRef = useRef(null) // botón «⋯» que lo abrió: el foco vuelve ahí al cerrar
-  const revealOn = typeof IntersectionObserver !== 'undefined' // con IntersectionObserver, las tarjetas aún no vistas empiezan ocultas (solo con movimiento permitido, ver CSS); las filas solo se pintan ya en el navegador
-  const [revealed, setRevealed] = useState(() => new Set()) // tarjetas que ya aparecieron: no vuelven a animarse al filtrar, pasar el cursor ni volver a verlas
-  const ioRef = useRef(null)
   const seqRef = useRef(0)
   const listTopRef = useRef(null)
   const router = useRouter()
@@ -66,18 +63,6 @@ export default function ClientesPage() {
   useEffect(() => {
     const seq = ++seqRef.current
     loadClientList(supabase).then((result) => { if (seq === seqRef.current) applyResult(result, false) })
-  }, [])
-
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return undefined
-    const io = new IntersectionObserver((entries) => {
-      const seen = entries.filter((e) => e.isIntersecting)
-      if (!seen.length) return
-      seen.forEach((e) => io.unobserve(e.target))
-      setRevealed((prev) => { const next = new Set(prev); seen.forEach((e) => next.add(e.target.dataset.rid)); return next })
-    }, { threshold: 0.12 })
-    ioRef.current = io
-    return () => { io.disconnect(); ioRef.current = null }
   }, [])
 
   useEffect(() => {
@@ -195,9 +180,8 @@ export default function ClientesPage() {
     const isFav = favoriteIds.has(c.id)
     return (
       <div
-        className={`dn-c-row${c.active ? '' : ' dn-c-off'}${revealOn && !revealed.has(c.id) ? ' dn-c-pre' : ''}`} key={c.id} data-testid="cliente-row" data-name={c.name || ''} data-active={c.active ? 'true' : 'false'}
+        className={`dn-c-row${c.active ? '' : ' dn-c-off'}`} key={c.id} data-testid="cliente-row" data-name={c.name || ''} data-active={c.active ? 'true' : 'false'}
         data-selected={menuFor && menuFor.id === c.id ? 'true' : undefined}
-        ref={(node) => { if (!node || !ioRef.current || revealed.has(c.id)) return undefined; node.dataset.rid = c.id; const io = ioRef.current; io.observe(node); return () => io.unobserve(node) }}
       >
         <div className="dn-c-id">
           <button

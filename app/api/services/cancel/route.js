@@ -1,6 +1,6 @@
 // app/api/services/cancel/route.js
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
-import { deleteEvent } from '@/lib/googleCalendar'
+import { retireServiceEvent } from '@/lib/serviceEventCleanup'
 import { apiError, loadQuoteForGuard, guardOperation, updateFailure, logApi } from '@/lib/serviceApiGuard'
 
 export async function POST(request) {
@@ -30,23 +30,14 @@ export async function POST(request) {
     // CONFIRMÓ que ya no existe (borrado real, o 404/410). Cualquier otra cosa (5xx, red, token revocado, respuesta perdida, o un
     // evento sin dueño de calendario al que pedírselo) deja la limpieza PENDIENTE: se conservan google_event_id / google_event_link /
     // sync_status para poder reintentar (volver a cancelar es idempotente y nunca reactiva) y la respuesta lo advierte.
-    //   'none' sin evento | 'deleted' | 'already_gone' | 'pending'
-    let cleanup = 'none'
-    if (service.google_event_id) {
-      if (service.calendar_owner) {
-        try {
-          const result = await deleteEvent(service.calendar_owner, service.google_event_id)
-          cleanup = result === 'deleted' || result === 'already_gone' ? result : 'pending'     // un retorno inesperado nunca se toma por borrado
-        } catch { cleanup = 'pending' }
-      } else {
-        cleanup = 'pending'            // sin dueño del calendario no se puede borrar ni verificar el evento
-      }
-    }
-    const eventDeleted = cleanup === 'deleted' || cleanup === 'already_gone'
+    // También se retira un evento que pudo crearse sin quedar registrado (P2, lib/serviceEventCleanup.js).
+    const retired = await retireServiceEvent(service)
+    const pending = retired.state === 'pending'
+    const eventDeleted = retired.state === 'deleted' || retired.state === 'already_gone'
 
     // Pendiente: solo cambia el estado (cabe en las excepciones X1/X2 del trigger, que solo permiten LIMPIAR campos de Calendar).
     const update = { status: 'cancelado', updated_at: new Date().toISOString() }
-    if (eventDeleted || cleanup === 'none') Object.assign(update, { google_event_id: null, google_event_link: null, sync_status: 'no_agendado', sync_error: null })
+    if (!pending) Object.assign(update, { google_event_id: null, google_event_link: null, sync_status: 'no_agendado', sync_error: null })
     const saved = updateFailure(await supabaseAdmin.from('services').update(update).eq('id', serviceId).select('id'))
 
     if (saved) {
@@ -56,7 +47,7 @@ export async function POST(request) {
       return apiError(saved.code, extra)
     }
 
-    return Response.json({ ok: true, ...(cleanup === 'pending' ? { calendarWarning: 'event_delete_pending' } : {}) })
+    return Response.json({ ok: true, ...(pending ? { calendarWarning: retired.unrecorded ? 'event_check_pending' : 'event_delete_pending' } : {}) })
   } catch (err) {
     return Response.json({ error: err.message || 'Error inesperado.' }, { status: 500 })
   }

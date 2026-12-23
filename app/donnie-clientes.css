@@ -250,13 +250,9 @@
   box-shadow:0 0 0 3px rgba(45,104,250,.16), 0 6px 18px rgba(14,17,22,.08);
 }
 .dn-c-row.dn-c-off:hover, .dn-c-row.dn-c-off:focus-within{ background:#F4F7FD; }
-/* Aparición progresiva al entrar en pantalla: solo si la persona no pidió menos movimiento. Una tarjeta ya vista no vuelve a ocultarse. */
-@media (prefers-reduced-motion:no-preference){
-  .dn-c-row{ transition:border-color .18s ease, box-shadow .18s ease, background-color .18s ease, opacity .32s ease, transform .32s ease; }
-  .dn-c-row.dn-c-pre{ opacity:0; transform:translateY(14px); }
-}
+/* La aparición al entrar en pantalla es la compartida (components/DonnieReveal.js). */
 @media (prefers-reduced-motion:reduce){
-  .dn-c-row, .dn-c-row.dn-c-pre{ transition:none; opacity:1; transform:none; }
+  .dn-c-row{ transition:none; }
 }
 .dn-c-actmodal .dn-modal-actions:empty{ display:none; }
 .dn-fx-hint{ margin-top:4px; }

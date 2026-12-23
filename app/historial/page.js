@@ -35,6 +35,7 @@ import {
   loadHistorialData, logHistorialFailures, createLoadTracker,
   HISTORIAL_LOAD_ERROR_MESSAGE, HISTORIAL_REFRESH_ERROR_MESSAGE,
 } from '@/lib/historialLoad'
+import { saveView, loadView, setOrigin, shouldRestore } from '@/lib/navReturn'
 
 // Etiqueta del tipo de cotización (los valores EXISTENTES de quotes.quote_type); los registros antiguos sin tipo no muestran etiqueta.
 const TYPE_LABEL = Object.fromEntries(QUOTE_TYPE_CARDS.map((t) => [t.value, t.label]))
@@ -51,15 +52,16 @@ function BackToCotizador() {
 export default function HistorialPage() {
   const [quotes, setQuotes] = useState([])
   const [quotesTotal, setQuotesTotal] = useState(0) // total REAL en la base (puede ser mayor que lo cargado: PostgREST corta a 1000 filas)
-  const [stateFilter, setStateFilter] = useState('all') // all | cotizacion | contratado | cancelado (lifecycle_status)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [restored] = useState(() => (shouldRestore() ? loadView('/historial') : null)) // «Regresar» desde un servicio: filtros y posición (lib/navReturn.js)
+  const [stateFilter, setStateFilter] = useState(restored?.stateFilter ?? 'all') // all | cotizacion | contratado | cancelado (lifecycle_status)
+  const [pageSize, setPageSize] = useState(restored?.pageSize ?? DEFAULT_PAGE_SIZE)
   const [services, setServices] = useState([]) // para saber qué cotizaciones ya tienen servicio
   const [config, setConfig] = useState(null)
-  const [searchText, setSearchText] = useState('')
-  const [searchDate, setSearchDate] = useState('')
-  const [typeFilter, setTypeFilter] = useState('all') // all | cotizacion | recibo
-  const [quoteTypeFilter, setQuoteTypeFilter] = useState('all') // all | instalacion | servicio | venta | sin_tipo (tipo de COTIZACIÓN)
-  const [page, setPage] = useState(1)
+  const [searchText, setSearchText] = useState(restored?.searchText ?? '')
+  const [searchDate, setSearchDate] = useState(restored?.searchDate ?? '')
+  const [typeFilter, setTypeFilter] = useState(restored?.typeFilter ?? 'all') // all | cotizacion | recibo
+  const [quoteTypeFilter, setQuoteTypeFilter] = useState(restored?.quoteTypeFilter ?? 'all') // all | instalacion | servicio | venta | sin_tipo (tipo de COTIZACIÓN)
+  const [page, setPage] = useState(restored?.page ?? 1)
   const [viewEpoch, setViewEpoch] = useState(0) // cambia con la página, los filtros, la búsqueda y el tamaño: cierra recibos desplegados y menús «⋯» (solo estado visual)
   const [expanded, setExpanded] = useState({}) // id de cotización -> true si su recibo está desplegado
   const [contractingId, setContractingId] = useState(null) // id de la quote que se está contratando (evita doble clic)
@@ -118,6 +120,22 @@ export default function HistorialPage() {
   }
   useEffect(() => { const t = trackerRef.current; t.start(); return () => t.stop() }, [])
   useEffect(() => { load() }, [])
+  // «Regresar»: se guarda la vista (filtros + posición) y se restaura una sola vez cuando la lista ya cargó.
+  const viewStateRef = useRef({})
+  useEffect(() => { viewStateRef.current = { stateFilter, pageSize, searchText, searchDate, typeFilter, quoteTypeFilter, page } })
+  useEffect(() => { saveView('/historial', { ...viewStateRef.current, scrollY: window.scrollY }) }, [stateFilter, pageSize, searchText, searchDate, typeFilter, quoteTypeFilter, page])
+  useEffect(() => {
+    let t
+    const onScroll = () => { clearTimeout(t); t = setTimeout(() => saveView('/historial', { ...viewStateRef.current, scrollY: window.scrollY }), 150) }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => { window.removeEventListener('scroll', onScroll); clearTimeout(t) }
+  }, [])
+  const scrollRestored = useRef(false)
+  useEffect(() => {
+    if (!restored || scrollRestored.current || loadState !== 'ready') return
+    scrollRestored.current = true
+    requestAnimationFrame(() => window.scrollTo(0, restored.scrollY || 0))
+  }, [restored, loadState])
   // La página se reinicia en los manejadores de filtros/tamaño y, además, la página mostrada siempre se acota al rango válido (ver `curPage`).
   useEffect(() => {
     if (loadState !== 'ready') return undefined
@@ -426,7 +444,7 @@ export default function HistorialPage() {
     if (key === 'accept') return contractQuote(q)
     if (key === 'cancel') return cancelContract(q)
     if (key === 'delete') return deleteRecord(q)
-    if (key === 'service' && serviceView) return router.push(serviceActionHref(serviceView.action))
+    if (key === 'service' && serviceView) { setOrigin('/historial'); saveView('/historial', { ...viewStateRef.current, scrollY: window.scrollY }); return router.push(serviceActionHref(serviceView.action)) }
     return undefined
   }
   const ACTION_ICON = { accept: 'check', service: 'calendar' }
@@ -491,6 +509,7 @@ export default function HistorialPage() {
     if (serviceView) {
       serviceView.badges.slice(1).forEach((b) => serviceChips.push({ text: `Servicio: ${b.text}`, tone: b.tone }))
       if (serviceView.action.kind === 'view_many') serviceChips.push({ text: `${services.length} servicios`, tone: 'neutral' })
+      if (serviceView.calendar) serviceChips.push({ text: serviceView.calendar.text, tone: serviceView.calendar.tone, calendar: true })
     }
     return (
       <div className={`dn-h-row${isChild ? ' dn-h-child' : ''}`} key={q.id} data-testid="hist-row" data-folio={q.folio}>
@@ -542,7 +561,7 @@ export default function HistorialPage() {
           ) : (
             <>
               <span className={`dn-h-chip dn-t-${commercial.tone}`} data-state={stateKey} title={commercial.hint ? `Estado comercial: ${commercial.hint}` : 'Estado comercial'}>{commercial.label}</span>
-              {serviceChips.map((c) => <span key={c.text} className={`dn-h-chip dn-t-${c.tone}`} title="Estado del servicio">{c.text}</span>)}
+              {serviceChips.map((c) => <span key={c.text} className={`dn-h-chip dn-t-${c.tone}`} title={c.calendar ? 'Sincronización con Google Calendar' : 'Estado del servicio'} data-testid={c.calendar ? 'h-cal-chip' : undefined}>{c.text}</span>)}
             </>
           )}
         </div>

@@ -53,12 +53,16 @@
   padding:6px; background:#fff; color:var(--dn-ink); border:1.5px solid var(--dn-line-2); border-radius:16px;
   box-shadow:0 18px 40px -14px rgba(14,17,22,.30), 0 4px 14px rgba(14,17,22,.08);
   font-family:inherit; font-size:14px; line-height:1.3; scrollbar-width:thin;
-  animation:dn-selp-in .12s ease-out; transform-origin:top center;
+  animation:dn-selp-in .17s ease-out; transform-origin:top center;
 }
 .dn-selp[data-place="above"]{ transform-origin:bottom center; }
 @keyframes dn-selp-in{ from{ opacity:0; transform:translateY(-4px) scale(.98) } to{ opacity:1; transform:none } }
 .dn-selp[data-place="above"]{ animation-name:dn-selp-in-up }
 @keyframes dn-selp-in-up{ from{ opacity:0; transform:translateY(4px) scale(.98) } to{ opacity:1; transform:none } }
+/* Filas en orden al abrir (components/DonnieSelectPanel.js pone data-step y el retardo). Solo opacidad y un desplazamiento hacia arriba: no cambia medidas. */
+@keyframes dn-selp-row{ from{ opacity:0; translate:0 -4px } to{ translate:0 0 } }
+.dn-selp > [data-step]{ animation-name:dn-selp-row; animation-duration:.17s; animation-timing-function:ease-out; animation-fill-mode:backwards; }
+.dn-selp > [data-lit]{ animation-name:none; }
 .dn-selp-g{ padding:8px 12px 4px; font-size:11.5px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--dn-muted); }
 .dn-selp-o{
   display:flex; align-items:center; justify-content:space-between; gap:12px; box-sizing:border-box; min-height:40px; padding:8px 12px; border-radius:11px;
@@ -78,4 +82,4 @@
 @media (max-width:480px){ .dn-selp{ border-radius:18px; } }
 /* Contraste forzado: colores del sistema. */
 @media (forced-colors:active){ .dn-selp{ border:2px solid CanvasText; } .dn-selp-o[data-active="1"]{ outline:2px solid Highlight; background:Canvas; } .dn-selp-o[data-selected="1"]{ forced-color-adjust:none; color:HighlightText; background:Highlight; } }
-@media (prefers-reduced-motion:reduce){ .dn-selp{ animation:none; } }
+@media (prefers-reduced-motion:reduce){ .dn-selp{ animation:none; } .dn-selp > [data-step]{ animation-name:none; } }
