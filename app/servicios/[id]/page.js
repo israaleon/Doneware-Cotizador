@@ -15,7 +15,7 @@ import { describeServiceApiResult, describeServiceApiFailure, describeServiceWri
 import { withDeadline, fetchServiceApi } from '@/lib/serviceRequest'
 import { clientSnapshotOf } from '@/lib/fiscalDisplay'
 import { syncViewOf, describeSyncNotice, describeRescheduleFailure, classifySyncError } from '@/lib/serviceSyncView'
-import { fetchCalendarConnection, describeConnection, syncContextOf } from '@/lib/calendarConnection'
+import { fetchCalendarConnection, describeConnection, syncContextOf, isNotConnected } from '@/lib/calendarConnection'
 import { validateServiceForm, statusAfterDateChange, planSave, isReschedule, nonScheduleChanged, NEEDS_DATE } from '@/lib/serviceFormRules'
 import { dateTimeLabel, multiDayRange, rangeLines } from '@/lib/agendaView'
 import { toBusinessInput, instantFromInput, fromBusinessInput } from '@/lib/businessTime'
@@ -265,7 +265,16 @@ export default function EditarServicioPage() {
       }
       stage = 'calendar_after_save'
 
-      if (startAtIso) {
+      // N3-K1: sin evento, sin calendario asignado y sin Google conectado no hay nada que intentar: queda solo en Donnie (sin estado de error).
+      let offline = false
+      if (startAtIso && !service.google_event_id && !service.calendar_owner) {
+        const { data: { session } } = await withDeadline(() => supabase.auth.getSession())
+        const now = session?.access_token ? await fetchCalendarConnection(session.access_token, service.id) : { ok: false }
+        offline = isNotConnected(now)
+        if (offline) setInfo('Guardado solo en Donnie: tu Google Calendar no está conectado, así que no se creó ningún evento.')
+      }
+
+      if (startAtIso && !offline) {
         const ok = await syncCalendar(true, reschedule)   // el UPDATE del servicio ya se confirmó: una falla aquí es de la sincronización
         if (!ok) { load(); refreshConn(); return }
         if (ok.calendarEvent === 'recreated') setInfo(RECREATED_MESSAGE)
@@ -419,7 +428,7 @@ export default function EditarServicioPage() {
             {!readOnly && notice.canRetry && <button type="button" className="dn-h-btn dn-h-primary" disabled={saving} onClick={retrySync} data-testid="retry-sync">Reintentar sincronización</button>}
             {canCheckUnrecorded && <button type="button" className="dn-h-btn dn-h-primary" disabled={saving} onClick={retryCalendarCleanup} data-testid="retry-unrecorded">Comprobar y retirar el evento</button>}
             {!readOnly && notice.canRetryCleanup && <button type="button" className="dn-h-btn dn-h-primary" disabled={saving} onClick={retryRetire} data-testid="retry-retire">Reintentar retiro del evento</button>}
-            {connectHere && <a className="dn-h-btn" href="/configuracion">Conectar mi Google Calendar</a>}
+            {connectHere && <a className="dn-h-btn" href="/configuracion?seccion=conexiones">Conectar mi Google Calendar</a>}
           </>}>
           <span data-testid="sync-notice-text">{notice.text}</span>
         </Band>

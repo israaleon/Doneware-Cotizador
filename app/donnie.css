@@ -41,6 +41,11 @@
 .dn-txt{ flex:1; min-width:0; line-height:1.2; }
 .dn-items .dn-future{ cursor:default; color:#98A3B2; }
 .dn-items .dn-future:hover{ background:rgba(255,255,255,.04); }
+/* N3-K1: falta información en Ajustes. Más grande y con aro blanco para no confundirse con las marcas de «Pronto». */
+.dn-need{ flex:0 0 11px; width:11px; height:11px; margin-left:auto; border-radius:50%; background:var(--dn-orange); box-shadow:0 0 0 2px #fff; }
+.dn-side .dn-link, .dn-sheet-grid a, .dn-bottombar button{ position:relative; }
+@media (max-width:1279.98px){ .dn-side .dn-need{ position:absolute; top:4px; right:12px; margin:0; } }
+.dn-bottombar .dn-need{ position:absolute; top:7px; left:calc(50% + 7px); margin:0; }
 .dn-pill{ font-size:10.5px; font-weight:700; letter-spacing:.2px; padding:3px 8px; border-radius:999px; background:var(--dn-ink-3); color:#C9D1DC; border:1px dashed #556070; white-space:nowrap; }
 .dn-bottom{ margin-top:auto; padding-top:8px; border-top:1px solid var(--dn-ink-3); }
 .dn-tip{ position:fixed; z-index:100; transform:translateY(-50%); background:var(--dn-ink); color:#fff; border:1px solid #3a4452; padding:7px 14px; border-radius:999px; font-size:13px; font-weight:650; pointer-events:none; white-space:nowrap; box-shadow:0 10px 30px rgba(14,17,22,.25); }
@@ -814,6 +819,11 @@
 .dn-qpage .dn-q-addr.is-invalid{ border-left:4px solid var(--red); padding-left:12px; }
 .dn-qpage .dn-q-addmanual[aria-invalid="true"]{ border-color:var(--red); color:var(--red); }
 .dn-q-errfoot{ margin-top:10px; font-size:13px; }
+/* N3-K1: información que falta en Ajustes, antes de publicar */
+.dn-q-gap{ margin-top:12px; padding:12px 14px; border:1px solid #F4C9A3; border-radius:12px; background:#FFF7F0; color:var(--dn-ink); }
+.dn-q-gap.is-block{ border:2px solid #C2560A; }
+.dn-q-gap p{ margin:0 0 8px; font-size:13.5px; line-height:1.5; }
+.dn-q-gap .dn-h-btn{ display:inline-flex; align-items:center; min-height:44px; text-decoration:none; }
 .dn-q-savefail{ border:1px dashed var(--dn-muted); border-radius:12px; padding:12px 14px; margin-top:12px; color:var(--dn-ink); }
 .dn-q-savefail b{ display:block; font-size:14px; }
 .dn-q-savefail p{ margin:6px 0; font-size:13px; white-space:pre-line; overflow-wrap:anywhere; }

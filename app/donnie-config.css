@@ -1,0 +1,206 @@
+/* app/donnie-config.css — Ajustes (ronda Donnie, N3-K1). Solo adiciones, bajo el prefijo dn-cfg-*. Reutiliza, sin tocarlos, dn-card, dn-h-head,
+   dn-h-btn, dn-h-chip, dn-h-empty, dn-c-skel y DonnieModal. La aparición de las tarjetas es la compartida (components/DonnieReveal.js). */
+
+.dn-cfg{ max-width:1080px; overflow-x:clip; }
+.dn-cfg-layout{ display:grid; grid-template-columns:220px minmax(0,1fr); gap:22px; align-items:start; }
+.dn-cfg-content{ min-width:0; max-width:780px; }
+.dn-cfg-title{ display:flex; align-items:center; gap:10px; margin:0 2px 12px; font-size:20px; letter-spacing:-.3px; }
+.dn-cfg-titleico{ width:34px; height:34px; flex:0 0 34px; border-radius:12px; display:grid; place-items:center; background:var(--s-soft); color:var(--s-ic); }
+.dn-cfg-fields{ border:0; margin:0; padding:0; min-width:0; }
+
+/* ---------- Color de cada sección ----------
+   --s-soft = fondo del icono · --s-ic = color del icono · --g-tint / --g-ring / --g-glow = tinte, filo y sombra del vidrio. */
+.dn-cfg [data-tone="empresa"]{ --s-soft:var(--dn-blue-soft); --s-ic:var(--dn-blue-ink); --g-tint:rgba(45,104,250,.13); --g-ring:rgba(45,104,250,.28); --g-glow:rgba(45,104,250,.26); }
+.dn-cfg [data-tone="cotizaciones"]{ --s-soft:var(--dn-orange-soft); --s-ic:#C2560A; --g-tint:rgba(255,122,26,.15); --g-ring:rgba(255,122,26,.34); --g-glow:rgba(255,122,26,.28); }
+.dn-cfg [data-tone="mensajes"]{ --s-soft:#DDF5FA; --s-ic:#0E7490; --g-tint:rgba(8,145,178,.14); --g-ring:rgba(8,145,178,.32); --g-glow:rgba(8,145,178,.26); }
+.dn-cfg [data-tone="conexiones"]{ --s-soft:var(--dn-gray-soft); --s-ic:var(--dn-gray-ink); --g-tint:rgba(35,42,53,.09); --g-ring:rgba(35,42,53,.26); --g-glow:rgba(35,42,53,.22); }
+.dn-cfg{ --cfg-ease:cubic-bezier(.2,.7,.2,1); --cfg-spring:cubic-bezier(.3,1.45,.4,1); }
+
+/* ---------- Índice (escritorio) / selector (tablet y móvil) ----------
+   Vidrio líquido, como el menú del sitio Doneware: pista con color tenue detrás (lo que el vidrio desenfoca) y UNA pieza transparente sobre la
+   sección activa. El texto va siempre en tinta, por encima del vidrio. */
+.dn-cfg-side{ position:sticky; top:16px; min-width:0; }
+.dn-cfg-nav{ position:relative; display:flex; flex-direction:column; gap:6px; border:1px solid var(--dn-line); border-radius:26px; padding:10px;
+  background:radial-gradient(150px 100px at 0% 8%, rgba(45,104,250,.13), transparent 70%), radial-gradient(150px 100px at 100% 45%, rgba(255,122,26,.12), transparent 70%),
+    radial-gradient(150px 100px at 10% 92%, rgba(8,145,178,.13), transparent 70%), #EDF1F7; }
+.dn-cfg-tab{ position:relative; z-index:1; display:flex; align-items:center; gap:10px; min-height:44px; padding:0 14px 0 8px; border:0; border-radius:999px; background:none; color:var(--dn-ink); font:inherit; font-weight:700; font-size:14px; text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:background-color .2s; }
+.dn-cfg-tabico{ width:30px; height:30px; flex:0 0 30px; border-radius:999px; display:grid; place-items:center; background:var(--s-soft); color:var(--s-ic); transition:background-color .25s, color .25s, transform .18s var(--cfg-ease); }
+.dn-cfg-tabico .dn-ic{ width:18px; height:18px; flex-basis:18px; }
+.dn-cfg-tabtx{ flex:1; min-width:0; transition:transform .18s var(--cfg-ease); }
+.dn-cfg-tab:hover:not(:disabled):not([aria-current]){ background:rgba(255,255,255,.6); }
+.dn-cfg-tab:active:not(:disabled) .dn-cfg-tabico{ transform:scale(.86); }
+.dn-cfg-tab:active:not(:disabled) .dn-cfg-tabtx{ transform:scale(.96); }
+.dn-cfg-tab[aria-current="page"]{ background:rgba(255,255,255,.85); } /* solo hasta que se coloca el indicador */
+.dn-cfg-tab[aria-current="page"] .dn-cfg-tabico{ animation:dn-cfg-pop .5s var(--cfg-ease); } /* conserva su fondo tenue y su color */
+/* Punto naranja = falta información · anillo azul = cambios sin guardar */
+.dn-cfg-need{ flex:0 0 9px; width:9px; height:9px; border-radius:50%; background:var(--dn-orange); box-shadow:0 0 0 1.5px #fff; }
+.dn-cfg-dot{ flex:0 0 9px; width:9px; height:9px; box-sizing:border-box; border-radius:50%; border:2px solid var(--dn-blue); background:#fff; }
+.dn-cfg-ind{ position:absolute; left:0; top:0; width:0; height:0; overflow:hidden; border-radius:999px; pointer-events:none; opacity:0;
+  border:1px solid rgba(255,255,255,.95);
+  background:linear-gradient(135deg, rgba(255,255,255,.82), rgba(255,255,255,.22) 46%, rgba(255,255,255,.6)) border-box, var(--g-tint);
+  -webkit-backdrop-filter:blur(10px) saturate(1.8) brightness(1.06); backdrop-filter:blur(10px) saturate(1.8) brightness(1.06);
+  box-shadow:0 0 0 1px var(--g-ring), 0 8px 20px var(--g-glow), 0 1px 3px rgba(14,17,22,.14), inset 0 1px 1px #fff, inset 0 -1px 1px rgba(255,255,255,.8), inset 0 0 12px rgba(255,255,255,.55);
+  transition:background-color .45s, box-shadow .45s; }
+.dn-cfg-ind::before{ content:""; position:absolute; left:11%; right:11%; top:1px; height:42%; border-radius:999px; background:linear-gradient(180deg, rgba(255,255,255,.9), rgba(255,255,255,0)); opacity:.8; }
+.dn-cfg-shine{ position:absolute; top:0; bottom:0; left:0; width:40%; opacity:0; background:linear-gradient(100deg, transparent, rgba(255,255,255,.95), transparent); }
+.dn-cfg-nav[data-ind="on"] .dn-cfg-ind{ opacity:1; }
+.dn-cfg-nav[data-ind="on"] .dn-cfg-tab[aria-current="page"]{ background:transparent; }
+@keyframes dn-cfg-pop{ 0%{ scale:.7; } 60%{ scale:1.12; } 100%{ scale:1; } }
+
+/* ---------- Entrada del contenido: posición y opacidad (vertical en escritorio; lateral en tablet y móvil) y tarjetas en cascada ---------- */
+@keyframes dn-cfg-in{ from{ opacity:0; translate:var(--cfg-x, 0px) var(--cfg-y, 0px); } to{ opacity:1; translate:0px 0px; } }
+/* Entrada de la sección */
+.dn-cfg-content[data-enter]{ animation:dn-cfg-in .28s var(--cfg-ease) backwards; }
+.dn-cfg [data-enter="next"]{ --cfg-y:14px; }
+.dn-cfg [data-enter="prev"]{ --cfg-y:-14px; }
+@keyframes dn-cfg-rise{ from{ opacity:0; translate:0 18px; scale:.975; } to{ opacity:1; translate:0 0; scale:1; } }
+.dn-cfg [data-cascade]{ animation:dn-cfg-rise .46s var(--cfg-ease) .07s backwards; } /* solo lo visible al cambiar de sección */
+.dn-cfg [data-cascade="1"]{ animation-delay:.13s; }
+.dn-cfg [data-cascade="2"]{ animation-delay:.19s; }
+.dn-cfg [data-cascade="3"]{ animation-delay:.25s; }
+
+/* ---------- Lista de secciones (móvil) ---------- */
+.dn-cfg-summary{ margin:0 0 14px; padding:14px 18px; border-radius:18px; border:1.5px solid #B3341B; background:#FBEAE6; color:#7A2410; font-size:14px; line-height:1.45; scroll-margin-top:84px; }
+.dn-cfg-summary ul{ margin:6px 0 0; padding:0; list-style:none; }
+.dn-cfg-summary button{ display:block; width:100%; min-height:44px; padding:4px 0; border:0; background:none; font:inherit; color:inherit; text-align:left; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+
+/* ---------- Tarjetas y campos ---------- */
+.dn-cfg-card{ margin-bottom:14px; }
+.dn-cfg-card h3{ margin:0 0 12px; font-size:17px; }
+.dn-cfg-row{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:14px; }
+.dn-cfg-field{ margin-bottom:14px; min-width:0; }
+.dn-cfg-field label{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:5px; font-size:13.5px; font-weight:700; }
+.dn-cfg-field input, .dn-cfg-field textarea{ width:100%; min-height:44px; padding:10px 14px; border:1.5px solid var(--dn-line-2); border-radius:14px; background:#fff; color:var(--dn-ink); font:inherit; font-size:15px; line-height:1.45; }
+.dn-cfg-field textarea{ resize:vertical; }
+.dn-cfg-field input:focus, .dn-cfg-field textarea:focus{ border-color:var(--dn-blue); }
+.dn-cfg-field[data-dirty] input, .dn-cfg-field[data-dirty] textarea{ border-color:var(--dn-orange); }
+.dn-cfg-field [aria-invalid="true"]{ border-color:#B3341B !important; }
+.dn-cfg-mark{ display:inline-block; padding:2px 9px; border-radius:999px; background:var(--dn-orange-soft); color:#8A3A00; font-size:11.5px; font-weight:700; white-space:nowrap; }
+.dn-cfg-hint{ margin:6px 0 0; font-size:13px; line-height:1.45; color:var(--dn-muted); overflow-wrap:anywhere; }
+.dn-cfg-error, .dn-cfg-warn, .dn-cfg-okline{ margin:6px 0 0; padding:8px 12px; border-radius:12px; font-size:13px; line-height:1.4; overflow-wrap:anywhere; }
+.dn-cfg-error{ background:#FBEAE6; color:#7A2410; }
+.dn-cfg-warn{ background:var(--dn-orange-soft); color:#6B2D00; }
+.dn-cfg-okline{ background:#E5F5EC; color:#14532D; }
+.dn-cfg-card > h3 + .dn-cfg-hint{ margin:-6px 0 12px; }
+.dn-cfg-check{ display:flex; align-items:center; gap:10px; min-height:44px; margin-bottom:8px; font-weight:700; font-size:14.5px; cursor:pointer; }
+.dn-cfg-check input{ width:22px; height:22px; flex:0 0 22px; accent-color:var(--dn-blue); }
+.dn-cfg-vars{ margin:0; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:13px; line-height:1.7; overflow-wrap:anywhere; }
+
+/* Explicación de a qué afecta cada sección. Al aparecer (o cambiar) se asienta con rebote, un reflejo lo recorre y la lista entra en cascada. */
+.dn-cfg-affects{ position:relative; overflow:hidden; margin:0 0 14px; padding:14px 18px; border-radius:18px; background:var(--dn-blue-soft); color:#16316F; font-size:13.5px; line-height:1.5; box-shadow:inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1px rgba(45,104,250,.14); }
+.dn-cfg-affects p{ margin:4px 0 0; }
+.dn-cfg-affects ul{ margin:6px 0 0; padding-left:18px; }
+.dn-cfg-affects li{ margin-top:3px; }
+.dn-cfg-affects::after{ content:""; position:absolute; top:0; bottom:0; left:0; width:36%; opacity:0; pointer-events:none; background:linear-gradient(100deg, transparent, rgba(255,255,255,.75), transparent); }
+.dn-cfg-affects[data-anim]{ animation:dn-cfg-settle .52s var(--cfg-spring) backwards; }
+.dn-cfg-affects[data-anim]::after{ animation:dn-cfg-sweep .8s .14s ease-out; }
+.dn-cfg-affects[data-anim] > p, .dn-cfg-affects[data-anim] li{ animation:dn-cfg-read .34s var(--cfg-ease) backwards; animation-delay:.1s; }
+.dn-cfg-affects[data-anim] li:nth-child(1){ animation-delay:.17s; }
+.dn-cfg-affects[data-anim] li:nth-child(2){ animation-delay:.23s; }
+.dn-cfg-affects[data-anim] li:nth-child(3){ animation-delay:.29s; }
+.dn-cfg-affects[data-anim] li:nth-child(n+4){ animation-delay:.35s; }
+@keyframes dn-cfg-settle{ from{ opacity:0; translate:0 12px; scale:.97; } to{ opacity:1; translate:0 0; scale:1; } }
+@keyframes dn-cfg-sweep{ 0%{ translate:-110% 0; opacity:0; } 25%{ opacity:1; } 100%{ translate:290% 0; opacity:0; } }
+@keyframes dn-cfg-read{ from{ opacity:0; translate:-8px 0; } to{ opacity:1; translate:0 0; } }
+
+/* Bloques plegables (por tipo y plantillas de renovación) */
+.dn-cfg-fold{ border-top:1px solid var(--dn-line); }
+.dn-cfg-foldbtn{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; width:100%; min-height:52px; padding:8px 2px; border:0; background:none; font:inherit; font-weight:700; font-size:14.5px; color:var(--dn-ink); text-align:left; cursor:pointer; }
+.dn-cfg-foldname{ flex:1 1 160px; min-width:0; }
+.dn-cfg-foldbtn .dn-ic{ transition:transform .18s; }
+.dn-cfg-foldbtn[aria-expanded="true"] .dn-ic{ transform:rotate(180deg); }
+.dn-cfg-foldbody{ padding:4px 0 2px; animation:dn-q-fadein .16s ease-out; }
+
+/* ---------- Logo ---------- */
+.dn-cfg-logo{ display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+.dn-cfg-logo-box{ width:112px; height:112px; flex:0 0 112px; border:1px solid var(--dn-line); border-radius:18px; display:grid; place-items:center; overflow:hidden; padding:8px; background:#FAFBFD; text-align:center; font-size:12px; color:var(--dn-muted); }
+.dn-cfg-logo-box img{ max-width:100%; max-height:100%; object-fit:contain; display:block; }
+.dn-cfg-logo-side{ flex:1 1 220px; min-width:0; }
+.dn-cfg-logo-mini{ max-width:120px; max-height:80px; object-fit:contain; }
+
+/* ---------- Barra de guardado (vidrio, como la barra del sitio Doneware) ---------- */
+.dn-cfg-savebar{ position:sticky; bottom:12px; z-index:5; display:flex; align-items:center; gap:10px; padding:10px 12px 10px 18px; background:rgba(255,255,255,.74); -webkit-backdrop-filter:blur(16px) saturate(1.5); backdrop-filter:blur(16px) saturate(1.5);border:1px solid var(--dn-line-2); border-radius:26px; box-shadow:0 12px 32px rgba(14,17,22,.14), inset 0 1px 0 #fff; transition:border-color .3s, box-shadow .3s; }
+.dn-cfg-savebar[data-dirty]{ border-color:var(--dn-orange); }
+.dn-cfg-savebar[data-saved]{ border-color:#17924F; box-shadow:0 12px 32px rgba(23,146,79,.24), inset 0 1px 0 #fff; }
+.dn-cfg-savetx{ flex:1; min-width:0; }
+.dn-cfg-savetx p{ margin:0; }
+.dn-cfg-savetx .dn-cfg-okline, .dn-cfg-savetx .dn-cfg-error{ animation:dn-cfg-settle .4s var(--cfg-spring) backwards; }
+.dn-cfg-savetx .dn-cfg-okline{ display:flex; align-items:center; gap:9px; font-weight:700; }
+.dn-cfg-tick{ width:24px; height:24px; flex:0 0 24px; border-radius:999px; display:grid; place-items:center; background:#17924F; color:#fff; animation:dn-cfg-okpop .5s var(--cfg-ease); }
+.dn-cfg-tick .dn-ic{ width:15px; height:15px; flex-basis:15px; stroke-width:3; }
+@keyframes dn-cfg-okpop{ from{ transform:scale(0) rotate(-40deg); } 70%{ transform:scale(1.18); } to{ transform:none; } }
+.dn-cfg-savebar[data-saved] .dn-h-primary:disabled{ opacity:1; background:#17924F; border-color:#17924F; }
+
+/* ---------- Respuesta al toque y al foco ---------- */
+.dn-cfg .dn-h-btn{ transition:transform .18s var(--cfg-ease), box-shadow .25s, background-color .25s, border-color .25s, color .2s; }
+.dn-cfg .dn-h-btn:hover:not(:disabled){ transform:translateY(-1px); }
+.dn-cfg .dn-h-btn:active:not(:disabled){ transform:scale(.95); transition-duration:.08s; }
+.dn-cfg .dn-h-primary:hover:not(:disabled){ color:#fff; box-shadow:0 8px 20px rgba(45,104,250,.34); }
+.dn-cfg-field input, .dn-cfg-field textarea{ transition:border-color .2s, box-shadow .2s; }
+.dn-cfg-field input:focus, .dn-cfg-field textarea:focus{ box-shadow:0 0 0 4px var(--dn-blue-soft); }
+
+/* ---------- Conflicto ---------- */
+.dn-modal.dn-cfg-modal{ max-width:560px; }
+.dn-cfg-diff{ text-align:left; border:1px solid var(--dn-line); border-radius:14px; padding:10px 12px; margin:0 0 8px; }
+.dn-cfg-diff dl{ margin:6px 0 0; font-size:13px; }
+.dn-cfg-diff dt{ color:var(--dn-muted); font-weight:700; }
+.dn-cfg-diff dd{ margin:2px 0 8px; max-height:96px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#F6F8FB; border-radius:10px; padding:6px 8px; }
+
+/* Tablet y móvil: selector arriba, en una fila */
+@media (max-width:1099.98px){
+  .dn-cfg-side{ position:static; }
+  .dn-cfg-nav{ flex-direction:row; border-radius:999px; padding:6px; gap:4px; }
+  .dn-cfg-tab{ flex:1 1 auto; justify-content:center; padding:0 8px; }
+  .dn-cfg-tabtx{ flex:0 0 auto; }
+  .dn-cfg [data-enter="next"]{ --cfg-x:18px; --cfg-y:0px; }
+  .dn-cfg [data-enter="prev"]{ --cfg-x:-18px; --cfg-y:0px; }
+}
+@media (min-width:768px) and (max-width:1099.98px){
+  .dn-cfg-layout{ grid-template-columns:minmax(0,1fr); gap:14px; }
+  .dn-cfg-content{ max-width:none; }
+}
+@media (max-width:767.98px){
+  .dn-cfg-layout{ display:block; }
+  .dn-cfg-side{ margin-bottom:14px; }
+  .dn-cfg-nav{ border-radius:22px; padding:5px; gap:2px; }
+  .dn-cfg-tab{ flex:1 1 0; min-width:0; flex-direction:column; justify-content:center; gap:3px; min-height:62px; padding:6px 1px; border-radius:17px; font-size:11px; letter-spacing:-.2px; text-align:center; }
+  .dn-cfg-ind{ border-radius:17px; }
+  .dn-cfg-tabtx{ max-width:100%; }
+  .dn-cfg-dot{ position:absolute; top:6px; right:calc(50% - 22px); }
+  .dn-cfg-need{ position:absolute; top:6px; left:calc(50% - 22px); }
+  .dn-cfg-row{ grid-template-columns:minmax(0,1fr); }
+  .dn-cfg-field input, .dn-cfg-field textarea{ font-size:16px; } /* evita el zoom automático al enfocar en iPhone */
+  .dn-cfg-card{ padding:18px 16px; }
+  /* Sobre la barra inferior de navegación */
+  .dn-cfg-savebar{ bottom:calc(92px + env(safe-area-inset-bottom)); flex-wrap:wrap; justify-content:flex-end; border-radius:22px; padding:10px 12px; }
+  .dn-cfg-savetx{ flex:1 1 100%; }
+  .dn-cfg-savebar .dn-h-btn{ flex:1 1 auto; }
+}
+
+/* ---------- Pendiente de configurar, reinicio y guía ---------- */
+.dn-cfg-pending{ display:inline-block; padding:4px 11px; border-radius:999px; background:var(--dn-orange-soft); color:#8A3A00; font-size:12px; font-weight:800; white-space:nowrap; }
+.dn-cfg-missing{ margin:0 0 14px; padding:12px 14px; border:1px solid #F4C9A3; border-radius:16px; background:#FFF7F0; }
+.dn-cfg-missing p{ margin:6px 0 0; font-size:14px; line-height:1.5; }
+.dn-cfg-reset{ display:flex; justify-content:flex-end; margin:4px 0 14px; }
+.dn-cfg-reset .dn-h-btn{ min-height:44px; }
+.dn-cfg-tour{ position:fixed; z-index:40; right:24px; bottom:24px; width:min(380px, calc(100vw - 32px)); max-height:min(60vh, 460px); overflow:auto; padding:16px 18px; border:1px solid var(--dn-line-2); border-radius:22px; background:#fff; color:var(--dn-ink); box-shadow:0 18px 48px rgba(15,23,42,.28); font-size:14px; line-height:1.5; animation:dn-cfg-rise .3s var(--cfg-ease) backwards; }
+.dn-cfg-tour h3{ margin:2px 0 8px; font-size:16px; }
+.dn-cfg-tour p{ margin:0 0 8px; }
+.dn-cfg-tour .dn-cfg-tour-n{ margin:0; color:var(--dn-muted); font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.4px; }
+.dn-cfg-tour-acts{ display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:12px; }
+.dn-cfg-tour-acts .dn-h-btn{ min-height:44px; }
+.dn-cfg-tour-skip{ margin-right:auto; }
+.dn-cfg [data-tour-target]{ outline:3px solid var(--dn-blue); outline-offset:4px; border-radius:14px; scroll-margin-top:96px; }
+.dn-cfg[data-tour]{ padding-bottom:min(62vh, 480px); } /* deja subir el último campo por encima de la guía */
+.dn-cfg[data-tour] .dn-cfg-savebar{ position:static; }
+@media (max-width:767.98px){
+  .dn-cfg-tour{ left:10px; right:10px; width:auto; bottom:calc(92px + env(safe-area-inset-bottom)); max-height:46vh; padding:13px 15px; font-size:13.5px; }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .dn-cfg-content[data-enter], .dn-cfg [data-cascade], .dn-cfg-tour,
+  .dn-cfg-affects[data-anim], .dn-cfg-affects[data-anim]::after, .dn-cfg-affects[data-anim] > p, .dn-cfg-affects[data-anim] li,
+  .dn-cfg-tab[aria-current="page"] .dn-cfg-tabico, .dn-cfg-savetx .dn-cfg-okline, .dn-cfg-savetx .dn-cfg-error, .dn-cfg-tick{ animation:none; }
+  .dn-cfg-ind, .dn-cfg-tab, .dn-cfg-tabico, .dn-cfg-tabtx, .dn-cfg-savebar, .dn-cfg .dn-h-btn, .dn-cfg-field input, .dn-cfg-field textarea{ transition:none !important; }
+  .dn-cfg .dn-h-btn:hover, .dn-cfg .dn-h-btn:active, .dn-cfg-tab:active .dn-cfg-tabico, .dn-cfg-tab:active .dn-cfg-tabtx{ transform:none !important; }
+}

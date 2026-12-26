@@ -10,9 +10,9 @@ import { SERVICE_STATUS_LABEL as STATUS_LABEL, SERVICE_STATUS_BADGE as STATUS_BA
 import { parseQuoteIdParam, filterKeyOf, loadServicesForList, resolveServicesListState, filterServicesForList } from '@/lib/serviceListFilter'
 import { isQuoteCancelled } from '@/lib/serviceGuard'
 import { fiscalCompact, clientSnapshotOf } from '@/lib/fiscalDisplay'
-import { syncViewOf } from '@/lib/serviceSyncView'
+import { syncViewOf, needsAttention } from '@/lib/serviceSyncView'
 import { TABS, countsOf, filterByTab, groupByDay, timeLabel, endLabel, multiDayRange, dayKey } from '@/lib/agendaView'
-import { fetchCalendarConnection } from '@/lib/calendarConnection'
+import { loadViewerConnection, calendarViewerOf } from '@/lib/calendarConnection'
 import { saveView, loadView, setOrigin, shouldRestore } from '@/lib/navReturn'
 import DonnieIcon from '@/components/DonnieIcon'
 import ServiceCalendar from '@/components/ServiceCalendar'
@@ -22,13 +22,13 @@ const NO_SERVICES = [] // referencia estable para memoizar cuando no hay servici
 // Elementos de la tarjeta que conservan su acción habitual: pulsarlos NO resalta la tarjeta.
 const INTERACTIVE = 'a, button, select, input, textarea, label, summary, [role="menu"], [role="menuitem"], [data-no-select]'
 
-function Card({ s, selected, onToggle, onOpen }) {
+function Card({ s, me, selected, onToggle, onOpen }) {
   const cancelledContract = isQuoteCancelled(s.quotes)
   const sync = syncViewOf(s)
   const fiscal = fiscalCompact(clientSnapshotOf(s.quotes))
   const end = endLabel(s)
   const range = multiDayRange(s.start_at, s.duration_minutes)
-  const attn = sync.attention && !cancelledContract
+  const attn = needsAttention(s, me) && !cancelledContract
   return (
     <div className="dn-a-card" data-testid="svc-card" data-id={s.id} data-status={s.status} data-sync={sync.key} data-attn={attn ? '1' : undefined} data-ro={cancelledContract ? '1' : undefined} data-selected={selected ? '1' : undefined}
       role="group" tabIndex={0} aria-label={`Servicio de ${s.quotes?.client_name || 'cliente'}${selected ? ' (resaltado)' : ''}. Enter o Espacio para resaltar.`}
@@ -110,16 +110,10 @@ function ServiciosInner() {
   // Conexión de Calendar de quien mira la Agenda (solo lectura; si falla, simplemente no se muestra la franja).
   useEffect(() => {
     let cancelled = false
-    ;(async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session?.access_token) return
-        const c = await fetchCalendarConnection(session.access_token)
-        if (!cancelled) setConn(c)
-      } catch { /* sin franja */ }
-    })()
+    loadViewerConnection(supabase).then((c) => { if (!cancelled) setConn(c) })
     return () => { cancelled = true }
   }, [])
+  const me = useMemo(() => calendarViewerOf(conn), [conn])
 
   const view = useMemo(() => resolveServicesListState(filter, loaded), [filter, loaded])
   const services = view.services || NO_SERVICES
@@ -129,12 +123,12 @@ function ServiciosInner() {
   // Búsqueda + estado + «Calendar por revisar» definen el conjunto; los accesos (Hoy, Próximos…) lo reparten y cuentan.
   const base = useMemo(() => {
     const f = filterServicesForList(services, { searchText, statusFilter })
-    return onlyAttention ? f.filter((s) => syncViewOf(s).attention && !isQuoteCancelled(s.quotes)) : f
-  }, [services, searchText, statusFilter, onlyAttention])
+    return onlyAttention ? f.filter((s) => needsAttention(s, me) && !isQuoteCancelled(s.quotes)) : f
+  }, [services, searchText, statusFilter, onlyAttention, me])
   const counts = useMemo(() => countsOf(base, now), [base, now])
   const shown = useMemo(() => filterByTab(base, tab, now), [base, tab, now])
   const groups = useMemo(() => groupByDay(shown, now), [shown, now])
-  const attentionTotal = useMemo(() => services.filter((s) => syncViewOf(s).attention && !isQuoteCancelled(s.quotes)).length, [services])
+  const attentionTotal = useMemo(() => services.filter((s) => needsAttention(s, me) && !isQuoteCancelled(s.quotes)).length, [services, me])
   const today = dayKey(now)
   const month = monthPick || today.slice(0, 7)
   const undated = useMemo(() => base.filter((s) => !s.start_at), [base]) // con búsqueda, estado y «por revisar»; siempre alcanzables desde el calendario
@@ -237,7 +231,7 @@ function ServiciosInner() {
       </div>
     )
   } else if (mode === 'calendario') {
-    body = <ServiceCalendar services={shown} undated={undated} now={now} month={month} onMonth={setMonthPick} onOpen={openService} />
+    body = <ServiceCalendar me={me} services={shown} undated={undated} now={now} month={month} onMonth={setMonthPick} onOpen={openService} />
   } else if (!shown.length && tab === 'hoy' && counts.en_curso) {
     body = (
       <div className="dn-h-empty" data-testid="svc-empty-filter">
@@ -260,7 +254,7 @@ function ServiciosInner() {
             <h2 className="dn-a-day" id={`dn-a-d-${g.key}`} data-today={g.key === today || g.kind === 'running' ? '1' : undefined} data-past={g.kind === 'day' && g.key < today ? '1' : undefined}>
               {g.title}{g.sub ? <small>{g.sub}</small> : null}<span className="dn-h-n">{g.items.length}</span>
             </h2>
-            <div className="dn-a-cards">{g.items.map((s) => <Card key={s.id} s={s} selected={selId === s.id} onToggle={toggleSel} onOpen={openService} />)}</div>
+            <div className="dn-a-cards">{g.items.map((s) => <Card key={s.id} s={s} me={me} selected={selId === s.id} onToggle={toggleSel} onOpen={openService} />)}</div>
           </section>
         ))}
       </div>
@@ -275,7 +269,7 @@ function ServiciosInner() {
         <div className="dn-a-band" data-tone="warn" role="status" data-testid="svc-conn-warn">
           <DonnieIcon name="alert" />
           <div className="dn-a-band-main"><b>Tu Google Calendar no está conectado</b><small>Puedes agendar servicios; sus eventos se crearán cuando conectes tu cuenta y reintentes la sincronización.</small></div>
-          <div className="dn-a-band-acts"><a className="dn-h-btn" href="/configuracion">Conectar mi Google Calendar</a></div>
+          <div className="dn-a-band-acts"><a className="dn-h-btn" href="/configuracion?seccion=conexiones">Conectar mi Google Calendar</a></div>
         </div>
       )}
       {attentionTotal > 0 && !loading && (

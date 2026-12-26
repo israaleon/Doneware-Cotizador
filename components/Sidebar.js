@@ -15,12 +15,19 @@ import AccountMenu from './AccountMenu'
 import { supabase } from '@/lib/supabaseClient'
 import { fetchArcoBadge } from '@/lib/arcoApi'
 import { CompanyChip } from './Topbar'
+import { useIdentity } from './DonnieIdentity'
+import { SECTIONS } from '@/lib/settingsForm'
+import { sentenceList } from '@/lib/settingsStatus'
 
 // Distintivo de pendientes (módulo ARCO): estilo en línea para no depender de una hoja de estilos que solo carga en /arco.
 const BADGE_STYLE = { marginLeft: 'auto', minWidth: 18, padding: '0 6px', borderRadius: 999, background: '#C4573B', color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '18px', textAlign: 'center' }
 const Badge = ({ n }) => (n > 0 ? <span style={BADGE_STYLE} aria-label={`${n} pendiente${n === 1 ? '' : 's'}`}>{n > 99 ? '99+' : n}</span> : null)
 
-function NavItem({ mod, pathname, badge }) {
+// Punto naranja junto a «Ajustes»: falta información en alguna sección. El texto lo explica a lectores de pantalla y al pasar el ratón.
+const needText = (pending) => `Falta información en ${sentenceList(SECTIONS.filter((s) => pending.includes(s.id)).map((s) => s.label))}`
+const NeedDot = ({ note }) => (note ? <span className="dn-need" data-testid="nav-need" aria-hidden="true" title={note} /> : null)
+
+function NavItem({ mod, pathname, badge, note }) {
   const lab = mod.label
   if (mod.state === 'soon') {
     return (
@@ -31,13 +38,13 @@ function NavItem({ mod, pathname, badge }) {
   }
   const cur = isModuleActive(mod, pathname)
   return (
-    <GuardedLink href={mod.href} className={`dn-link${cur ? ' dn-cur' : ''}`} aria-current={cur ? 'page' : undefined} data-label={lab}>
-      <DonnieIcon name={mod.icon} /><span className="dn-txt">{lab}</span>{badge ? <Badge n={badge} /> : null}
+    <GuardedLink href={mod.href} className={`dn-link${cur ? ' dn-cur' : ''}`} aria-current={cur ? 'page' : undefined} data-label={note ? `${lab} · ${note}` : lab} aria-label={note ? `${lab}. ${note}.` : undefined} title={note || undefined}>
+      <DonnieIcon name={mod.icon} /><span className="dn-txt">{lab}</span>{badge ? <Badge n={badge} /> : null}<NeedDot note={note} />
     </GuardedLink>
   )
 }
 
-function SheetItem({ mod, badge }) {
+function SheetItem({ mod, badge, note }) {
   const lab = mod.label
   if (mod.state === 'soon') {
     return (
@@ -46,11 +53,13 @@ function SheetItem({ mod, badge }) {
       </button>
     )
   }
-  return <GuardedLink href={mod.href}><DonnieIcon name={mod.icon} /><span>{lab}</span>{badge ? <Badge n={badge} /> : null}</GuardedLink>
+  return <GuardedLink href={mod.href} aria-label={note ? `${lab}. ${note}.` : undefined}><DonnieIcon name={mod.icon} /><span>{lab}{note ? <small>Falta información</small> : null}</span>{badge ? <Badge n={badge} /> : null}<NeedDot note={note} /></GuardedLink>
 }
 
 export default function Sidebar() {
   const pathname = usePathname()
+  const { pending = [] } = useIdentity()
+  const need = pending.length ? needText(pending) : ''
   const [sheetFor, setSheetFor] = useState(null) // ruta en la que se abrió la hoja: al cambiar de pantalla se cierra sola
   const [tip, setTip] = useState(null) // etiqueta del carril de tablet: { text, top, left }
   const sheetOpen = sheetFor === pathname
@@ -138,7 +147,7 @@ export default function Sidebar() {
             </div>
           ))}
         </nav>
-        <div className="dn-group dn-bottom"><div className="dn-items"><NavItem mod={ajustes} pathname={pathname} /></div></div>
+        <div className="dn-group dn-bottom"><div className="dn-items"><NavItem mod={ajustes} pathname={pathname} note={need} /></div></div>
       </aside>
       {tip && <div className="dn-tip" role="presentation" style={{ top: tip.top, left: tip.left }}>{tip.text}</div>}
 
@@ -154,7 +163,7 @@ export default function Sidebar() {
         <GuardedLink href="/" aria-current={isModuleActive(inicio, pathname) ? 'page' : undefined} aria-label="Inicio"><DonnieIcon name="home" /><span className="dn-lbl">Inicio</span></GuardedLink>
         <GuardedLink href="/cotizador" className="dn-cotizar" aria-current={isModuleActive(moduleById('cotizador'), pathname) ? 'page' : undefined} aria-label="Cotizar: nueva cotización o mis cotizaciones"><DonnieIcon name="plus" /><span className="dn-lbl">Cotizar</span></GuardedLink>
         <button type="button" className="dn-soon-ic" aria-disabled="true" aria-label="Ventas, próximamente" onClick={() => announceSoon('Ventas')}><DonnieIcon name="trend" /><span className="dn-lbl">Ventas</span><span className="dn-dotsoon" aria-hidden="true" /></button>
-        <button type="button" className={inMore ? 'dn-in-more' : undefined} aria-haspopup="dialog" aria-expanded={sheetOpen} aria-label="Más módulos" onClick={() => setSheetFor(pathname)}><DonnieIcon name="grid" /><span className="dn-lbl">Más</span></button>
+        <button type="button" className={inMore ? 'dn-in-more' : undefined} aria-haspopup="dialog" aria-expanded={sheetOpen} aria-label={need ? `Más módulos. Ajustes: ${need}.` : 'Más módulos'} onClick={() => setSheetFor(pathname)}><DonnieIcon name="grid" /><span className="dn-lbl">Más</span><NeedDot note={need} /></button>
       </nav>
 
       {/* Móvil: hoja con todos los módulos por categoría */}
@@ -163,7 +172,7 @@ export default function Sidebar() {
         <div className="dn-grab" />
         <div className="dn-sheet-head"><div className="dn-sheet-title">Todos los módulos</div><button type="button" className="dn-sheet-close" aria-label="Cerrar" tabIndex={sheetOpen ? 0 : -1} onClick={() => setSheetFor(null)}><DonnieIcon name="close" /></button></div>
         {[...NAV_CATEGORIES, 'Ajustes'].map((cat) => (
-          <div key={cat}><h3>{cat}</h3><div className="dn-sheet-grid">{NAV_MODULES.filter((m) => m.cat === cat).map((m) => <SheetItem key={m.id} mod={m} badge={m.id === 'arco' ? arcoPending : 0} />)}</div></div>
+          <div key={cat}><h3>{cat}</h3><div className="dn-sheet-grid">{NAV_MODULES.filter((m) => m.cat === cat).map((m) => <SheetItem key={m.id} mod={m} badge={m.id === 'arco' ? arcoPending : 0} note={m.id === 'ajustes' ? need : ''} />)}</div></div>
         ))}
       </div>
 

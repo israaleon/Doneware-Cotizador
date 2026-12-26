@@ -1,11 +1,11 @@
 // app/cotizar/page.js
 'use client'
-import { useEffect, useMemo, useRef, useState, Suspense } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import { fmt } from '@/lib/calc'
 import {
-  USD_HINT, formatMoney, formatMxnCode, formatRate, parseRate, suggestUsd, calcDocumentTotals, toDocumentDraft,
+  USD_HINT, formatMoney, currencyOf, formatMxnCode, formatRate, parseRate, suggestUsd, calcDocumentTotals, toDocumentDraft,
   formStateFromRow, currencyColumns, countUsdEdits, hasUsdPrice, hasUsdDiscount, withoutUsdPrice, withoutUsdDiscount,
   switchDiscountType, pesoReferences, checkUsdPublishing, USD_DISABLED_MESSAGE, USD_CHECK_ERROR,
 } from '@/lib/currency'
@@ -25,6 +25,7 @@ import {
 } from '@/lib/quoteSnapshot'
 import { catalogIdsOf, loadCatalogRows, refreshDraftItems, lineSyncNotes, draftSyncMessages, linePriceUpdated, updatedPriceIndexes } from '@/lib/draftRefresh'
 import { publishQuoteRevision } from '@/lib/quotePublication'
+import { DOC_COLUMNS, missingRequired, quoteGaps, sentenceList, companyBlockText } from '@/lib/settingsStatus'
 import { initialServiceAddress, resolveServiceAddress as resolveServiceAddressFor, serviceAddressAfterClientChange } from '@/lib/serviceAddress'
 import { canEditQuote } from '@/lib/quoteLifecycle'
 import { computeValidUntilMX } from '@/lib/quoteRevision'
@@ -34,6 +35,7 @@ import { isExpiredOffer, validDaysForNewValidity, formatYmdEs, addDaysYmd, fetch
 import { registerUnsavedGuard, registerLeaveInterceptor } from '@/lib/unsavedGuard'
 import { createDraftApi, createDraftSaver, buildPayload, readPayload, byteSize, DRAFT_MAX_BYTES, forgetPublished, wasPublishedHere, finishDraftAfterPublish, decideResume, ensureDraftQuoteRow } from '@/lib/quoteDrafts'
 import DonnieModal from '@/components/DonnieModal'
+import { ivaTotalChange } from '@/lib/settingsImpact'
 import Link from 'next/link'
 import { parseQuoteTypeParam, QUOTE_TYPE_CARDS } from '@/lib/quoteTypes'
 import { quoteTypeChangeEffects, quoteTypeLabel } from '@/lib/quoteTypeChange'
@@ -109,7 +111,9 @@ function computeDirty(draft, baseline, touched) {
   return JSON.stringify(draft) !== baseline || !!touched
 }
 
-function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, draftRec = null, linkedRow = null, reservedQuoteId = null }) {
+const ivaLabel = (apply, rate) => (apply ? `IVA del ${rate}%` : 'sin IVA')
+
+function NewQuoteForm({ editingRec, config: loadedConfig, clientIdParam, initialType, router, draftRec = null, linkedRow = null, reservedQuoteId = null }) {
   const [draft, setDraft] = useState(null)
   // Validación: tras el primer intento de guardar los errores se recalculan en cada render (se actualizan al corregir, sin tocar lo capturado).
   const [attempted, setAttempted] = useState(false)
@@ -129,6 +133,25 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
   }, [editingRec])
   // N3-C.3 — USD: interruptor de contingencia ('unknown' | 'enabled' | 'disabled') y revisión de textos antes de publicar ({ config }).
   const [usdGate, setUsdGate] = useState('unknown')
+  const [freshConfig, setFreshConfig] = useState(null) // Ajustes releídos al guardar una edición (N3-K1)
+  const config = freshConfig || loadedConfig
+  // N3-K1: lo que falta en Ajustes para ESTA cotización. Obligatorio (Empresa) = no se publica; recomendado = se avisa y se puede publicar.
+  const companyMissing = missingRequired(config)
+  const gaps = quoteGaps(config, draft?.quoteType || null)
+  // Los textos del documento se releen; el IVA, la vigencia y el logo siguen como los cargó la pantalla (cada uno tiene su propio aviso o comprobación).
+  const readDocFields = useCallback(async () => {
+    const { data, error } = await supabase.from('app_config').select(DOC_COLUMNS.join(', ')).eq('id', 1).single()
+    return error ? null : data
+  }, [])
+  const incomplete = companyMissing.length > 0 || gaps.length > 0
+  // Al volver a esta ventana (por ejemplo, tras completar Ajustes en otra pestaña) el aviso se actualiza.
+  useEffect(() => {
+    if (!incomplete || !loadedConfig) return undefined
+    const again = () => { readDocFields().then((fields) => { if (fields) setFreshConfig((f) => ({ ...(f || loadedConfig), ...fields })) }) }
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [incomplete, loadedConfig, readDocFields])
+  const [ivaWarning, setIvaWarning] = useState(null) // { config, change, currency }
   const [textReview, setTextReview] = useState(null)
   // Al elegir USD con conceptos y sin tasa válida: cada cambio de este contador lleva la vista al campo «1 USD = X MXN» y lo enfoca.
   const [fxFocusTick, setFxFocusTick] = useState(0)
@@ -840,6 +863,20 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
       return
     }
 
+    // N3-K1: se comprueba con lo guardado AHORA y antes de reservar folio o crear nada.
+    setSaving(true)
+    const docFields = await readDocFields()
+    setSaving(false)
+    if (!docFields) { failSave('No se pudieron leer los Ajustes vigentes. No se publicó nada; intenta de nuevo.'); return }
+    const freshDoc = { ...config, ...docFields }
+    setFreshConfig(freshDoc) // lo que se ve es lo que se va a publicar
+    const stillMissing = missingRequired(freshDoc)
+    if (stillMissing.length) { failSave(companyBlockText(stillMissing) + ' No se publicó nada.'); return }
+    if (quoteGaps(freshDoc, draft.quoteType || null).some((g) => !gaps.includes(g))) {
+      failSave('Los Ajustes cambiaron mientras tenías la cotización abierta. Revisa el aviso y guarda otra vez; no se publicó nada.')
+      return
+    }
+
     const missing = missingOptionalFields(draft)
     if (missing.length) {
       const ok = window.confirm(
@@ -866,8 +903,36 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
       )
       if (!ok) return
     }
-    if (draft.currency === 'USD') { await openTextReview(); return }
-    await saveQuote(config)
+    // N3-K1: editar una cotización pendiente aplica los Ajustes ACTUALES (se leen otra vez, pudieron cambiar con esta pantalla abierta) y, si por el IVA el total
+    // sale distinto, se avisa antes de publicar.
+    let publishConfig = freshDoc
+    if (editingRec) {
+      setSaving(true)
+      const { data: current, error } = await supabase.from('app_config').select('*').eq('id', 1).single()
+      setSaving(false)
+      if (error || !current) { failSave('No se pudieron leer los Ajustes vigentes. No se publicó nada; intenta de nuevo.'); return }
+      publishConfig = current
+      setFreshConfig(current) // lo que se ve en los totales es lo que se va a publicar
+      const docDraft = toDocumentDraft(draft)
+      const change = ivaTotalChange({
+        items: docDraft.currency === 'USD' ? docDraft.items : docDraft.items.map(withRecalculatedSubtotal),
+        discountType: draft.discountType,
+        discountValue: docDraft.currency === 'USD' && docDraft.discountValue === '' ? 0 : docDraft.discountValue,
+        currency: docDraft.currency, row: editingRec, config: current,
+      })
+      if (change) { setIvaWarning({ config: current, change, currency: docDraft.currency }); return }
+    }
+    await publishWith(publishConfig)
+  }
+  async function publishWith(publishConfig) {
+    if (draft.currency === 'USD') { await openTextReview(publishConfig); return }
+    await saveQuote(publishConfig)
+  }
+  async function confirmIvaChange() {
+    const pending = ivaWarning
+    if (!pending) return
+    setIvaWarning(null)
+    await publishWith(pending.config)
   }
 
   // ---------- N3-C.3: antes de publicar en USD ----------
@@ -878,13 +943,13 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
     return gate === 'enabled'
   }
   // Se leen los textos VIGENTES de Ajustes (pudieron corregirse en otra pestaña) y se publica con exactamente los que se muestran.
-  async function openTextReview() {
+  async function openTextReview(baseConfig) {
     setReviewing(true)
     try {
       if (!(await checkUsdGate())) return
       const { data, error } = await supabase.from('app_config').select('terms, terms_by_type, bank_info, bank_info_by_type').eq('id', 1).single()
       if (error || !data) { failSave('No se pudieron leer los términos y datos de pago vigentes. No se publicó nada; intenta de nuevo.'); return }
-      setTextReview({ config: { ...config, ...data } })
+      setTextReview({ config: { ...baseConfig, ...data } })
     } finally {
       setReviewing(false)
     }
@@ -914,7 +979,7 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
     const docDraft = toDocumentDraft(draft)
     const items = docDraft.currency === 'USD' ? docDraft.items : docDraft.items.map(withRecalculatedSubtotal)
     const discountValue = docDraft.currency === 'USD' && docDraft.discountValue === '' ? 0 : docDraft.discountValue
-    const t = calcDocumentTotals(items, draft.discountType, discountValue, config.apply_iva, config.iva_rate, docDraft.currency)
+    const t = calcDocumentTotals(items, draft.discountType, discountValue, publishConfig.apply_iva, publishConfig.iva_rate, docDraft.currency)
     const serviceAddress = requiresService ? resolveServiceAddress() : null
     // Única fuente para el quote_type que se guarda y el que resuelve el
     // snapshot de empresa — nunca deben poder divergir.
@@ -947,8 +1012,8 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
       subtotal: t.subtotal,
       discount: t.discount,
       iva: t.iva,
-      iva_rate: config.iva_rate,
-      apply_iva: config.apply_iva,
+      iva_rate: publishConfig.iva_rate,
+      apply_iva: publishConfig.apply_iva,
       total: t.total,
       quote_type: effectiveQuoteType,
       requires_service: requiresService,
@@ -1755,6 +1820,18 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
               <small>No es un error de los campos: lo que capturaste sigue en el formulario.</small>
             </div>
           )}
+          {companyMissing.length > 0 && (
+            <div className="dn-q-gap is-block" role="alert" data-testid="company-block">
+              <p><b>Todavía no puedes publicar.</b> En Ajustes → Empresa falta {sentenceList(companyMissing)}.</p>
+              <a className="dn-h-btn" href="/configuracion?seccion=empresa" target="_blank" rel="noopener">Completar Empresa (otra pestaña)</a>
+            </div>
+          )}
+          {gaps.length > 0 && (
+            <div className="dn-q-gap" role="status" data-testid="quote-gaps">
+              <p><b>Falta información recomendada: {sentenceList(gaps)}.</b> Puedes publicar, pero el PDF y el enlace de la cotización se generarán sin esa información.</p>
+              <a className="dn-h-btn" href="/configuracion?seccion=cotizaciones" target="_blank" rel="noopener">Agregar en Ajustes (otra pestaña)</a>
+            </div>
+          )}
           {usdOff && <div className="fielderr" data-testid="usd-off-save">{USD_DISABLED_MESSAGE} No se puede guardar esta cotización en USD.</div>}
           <div className="actionsbar">
             <button type="button" className="dn-h-btn dn-h-primary dn-q-save" disabled={saving || clientLoading || reviewing || usdOff} onClick={handleSubmit}>
@@ -1764,6 +1841,24 @@ function NewQuoteForm({ editingRec, config, clientIdParam, initialType, router, 
           </div>
         </section>
       </div>
+
+      {/* ---------- N3-K1: el IVA de Ajustes cambia el total de la cotización que se edita ---------- */}
+      <DonnieModal
+        open={!!ivaWarning} id="dn-iva-change" icon="alert" tone="warn" onCancel={() => setIvaWarning(null)}
+        title="El total cambia por el IVA de Ajustes"
+        actions={<>
+          <button type="button" className="dn-h-btn dn-h-primary" data-testid="iva-confirm" onClick={confirmIvaChange}>Publicar con el IVA actual</button>
+          <button type="button" className="dn-h-btn" data-testid="iva-back" data-autofocus onClick={() => setIvaWarning(null)}>Volver al formulario</button>
+        </>}
+      >
+        {ivaWarning && (
+          <div data-testid="iva-change">
+            <p>Esta cotización se publicó con {ivaLabel(ivaWarning.change.prevApply, ivaWarning.change.prevRate)} y Ajustes tiene ahora {ivaLabel(ivaWarning.change.nextApply, ivaWarning.change.nextRate)}. Al guardar se aplica el de ahora.</p>
+            <p>Con los conceptos de este formulario, el total sería <strong data-testid="iva-prev-total">{formatMoney(ivaWarning.change.totalWithPrev, ivaWarning.currency)}</strong> con el IVA anterior y se publicará por <strong data-testid="iva-next-total">{formatMoney(ivaWarning.change.totalWithNext, ivaWarning.currency)}</strong>.</p>
+            <p>El total publicado hoy es {formatMoney(editingRec.total, currencyOf(editingRec))}. Para cambiar el IVA, ve a Ajustes; no se ha publicado nada.</p>
+          </div>
+        )}
+      </DonnieModal>
 
       {/* ---------- N3-C.3: revisión de textos antes de publicar en USD ---------- */}
       <DonnieModal

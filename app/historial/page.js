@@ -17,6 +17,8 @@ import DeleteQuoteModal from '@/components/DeleteQuoteModal'
 import PendingCleanup from '@/components/PendingCleanup'
 import { canDeleteQuote } from '@/lib/quoteLifecycle'
 import { groupServicesByQuote, resolveQuoteServiceView, serviceActionHref } from '@/lib/quoteServiceView'
+import { syncViewOf } from '@/lib/serviceSyncView'
+import { loadViewerConnection, calendarViewerOf } from '@/lib/calendarConnection'
 import {
   PAGE_SIZES, DEFAULT_PAGE_SIZE, STATE_FILTERS, TYPE_FILTERS, QUOTE_TYPE_FILTERS, quoteTypeOf, COMMERCIAL, stateOf, commercialStateOf,
   totalPages as pagesFor, clampPage, pageRange, pageWindow, pageWindow3, shortName, buildReceiptsByFolio, filterRecords, recordActions,
@@ -154,6 +156,16 @@ export default function HistorialPage() {
   // solo el último por quote_id). La decisión de etiquetas y acción vive en
   // lib/quoteServiceView.js.
   const servicesByQuoteId = useMemo(() => groupServicesByQuote(services), [services])
+  // N3-K1: la conexión de Calendar solo hace falta si hay servicios sin evento (decide si cuentan como «por revisar»).
+  const [calendarConn, setCalendarConn] = useState(null)
+  const hasOfflineService = useMemo(() => services.some((s) => syncViewOf(s).key === 'no_event'), [services])
+  useEffect(() => {
+    if (!hasOfflineService) return undefined
+    let cancelled = false
+    loadViewerConnection(supabase).then((c) => { if (!cancelled) setCalendarConn(c) })
+    return () => { cancelled = true }
+  }, [hasOfflineService])
+  const calendarViewer = useMemo(() => calendarViewerOf(calendarConn), [calendarConn])
 
   // Un recibo se relaciona con su cotización por `related_folio` (relación que
   // ya existía). Se muestra como hijo de su cotización; si por datos antiguos
@@ -481,7 +493,7 @@ export default function HistorialPage() {
   function renderRow(q, { children = [], isOpen = false, isChild = false } = {}) {
     const isReceipt = q.status === 'recibo'
     const services = isReceipt ? [] : (servicesByQuoteId.get(q.id) || [])
-    const serviceView = isReceipt ? null : resolveQuoteServiceView(q, services)
+    const serviceView = isReceipt ? null : resolveQuoteServiceView(q, services, calendarViewer)
     const manageLink = canManageLink(q) && (linkCap.state === 'enabled' || linkCap.state === 'error')
     const { primary, secondary } = recordActions({ q, isChild, serviceView, caps: { manageLink, serviceDone: services.some((s) => s.status === 'realizado') }, now: nowTick })
     const contracting = contractingId === q.id

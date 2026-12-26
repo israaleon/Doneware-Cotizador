@@ -1,277 +1,420 @@
-// app/configuracion/page.js
+// app/configuracion/page.js — Ajustes (N3-K1): cuatro secciones (Empresa, Cotizaciones, Mensajes, Conexiones).
+// Escritorio: índice lateral. Tablet y móvil: las cuatro pestañas arriba. Cada sección se puede reiniciar (lib/settingsReset.js) y después abre su guía.
+// Guardado: por sección y SOLO los campos cambiados; si otra sesión cambió uno de ellos, se informa antes de escribir (lib/settingsSave.js).
+// Lo escrito se conserva al cambiar de sección; salir de Ajustes con cambios pendientes pregunta antes.
 'use client'
-import { RENEWAL_TEMPLATE_DEFAULTS } from '@/lib/templates'
-import { useEffect, useState, Suspense } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
+import { SECTIONS, sectionById, toForm, dirtyKeys, fieldByKey, sectionErrors, trimRequired, rebase, readValue, same } from '@/lib/settingsForm'
+import { readConfig, saveSettings } from '@/lib/settingsSave'
+import { isResetState, resetSection } from '@/lib/settingsReset'
+import { sectionGaps, sentenceList } from '@/lib/settingsStatus'
+import { registerUnsavedGuard, registerLeaveInterceptor } from '@/lib/unsavedGuard'
+import DonnieModal from '@/components/DonnieModal'
+import DonnieIcon from '@/components/DonnieIcon'
+import { useIdentity } from '@/components/DonnieIdentity'
+import { fieldId } from '@/components/ajustes/SettingsField'
+import SectionNav, { reducedMotion } from '@/components/ajustes/SectionNav'
+import EmpresaSection from '@/components/ajustes/EmpresaSection'
+import CotizacionesSection from '@/components/ajustes/CotizacionesSection'
+import MensajesSection from '@/components/ajustes/MensajesSection'
+import ConexionesSection, { readGoogleStatus } from '@/components/ajustes/ConexionesSection'
+import ResetSection from '@/components/ajustes/ResetSection'
+import SectionTour from '@/components/ajustes/SectionTour'
 
-function GoogleConnectPanel() {
-  const params = useSearchParams()
-  const googleResult = params.get('google')
-  const [status, setStatus] = useState(null)
-  const [connecting, setConnecting] = useState(false)
-  const [connectError, setConnectError] = useState('')
+const shown = (v) => (typeof v === 'boolean' ? (v ? 'Sí' : 'No') : String(v).trim() === '' ? '(vacío)' : String(v))
+const countText = (n) => (n === 1 ? '1 cambio sin guardar' : `${n} cambios sin guardar`)
+const fixText = (n) => (n === 1 ? 'Hay 1 dato por corregir. No se guardó nada.' : `Hay ${n} datos por corregir. No se guardó nada.`)
+const ORDER = SECTIONS.map((s) => s.id) // para saber hacia qué lado entra la sección nueva
 
-  async function loadStatus() {
+// Qué se dice en la sección a la que le falta algo (qué dispara el aviso: lib/settingsStatus.js).
+const GAP_TEXT = {
+  empresa: (list) => ['Pendiente de configurar', `Falta: ${list}. Sin estos datos no se puede publicar ninguna cotización.`],
+  cotizaciones: (list) => ['Información recomendada pendiente', `Falta: ${list}. Puedes publicar, pero el PDF y el enlace de la cotización se generarán sin esa información.`],
+  mensajes: (list) => ['Información recomendada pendiente', `Falta: ${list}. Ese texto saldrá en blanco al enviar.`],
+}
+
+// Conexiones: se borra la conexión que la persona vio en el modal (ruta propia; no habla con Google).
+async function disconnectGoogle(seenStatus) {
+  const failed = { status: 'error', message: 'No se pudo desconectar tu cuenta. Revisa tu conexión y vuelve a intentarlo.' }
+  if (seenStatus?.state === 'none') return { status: 'ok' }
+  try {
     const { data: { session } } = await supabase.auth.getSession()
-    const res = await fetch('/api/google-oauth/status', { headers: { Authorization: `Bearer ${session?.access_token}` } })
-    if (res.ok) setStatus(await res.json())
+    const res = await fetch('/api/google-oauth/disconnect', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${session?.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ connectedAt: seenStatus?.connectedAt || null }),
+    })
+    if (res.ok) return { status: 'ok' }
+    if (res.status !== 409) return failed
+    const now = await readGoogleStatus()
+    return { status: 'conflict', conflicts: [{ key: 'conexion', label: `La conexión cambió: ahora es ${now.googleEmail || 'otra cuenta'}`, theirs: now.connectedAt || '' }] }
+  } catch {
+    return failed
   }
-  useEffect(() => { loadStatus() }, [googleResult])
-
-  async function connect() {
-    setConnecting(true)
-    setConnectError('')
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) { setConnectError('No hay sesión activa — vuelve a iniciar sesión e intenta de nuevo.'); setConnecting(false); return }
-
-      const res = await fetch('/api/google-oauth/init', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      })
-      const text = await res.text()
-      let json = {}
-      try { json = JSON.parse(text) } catch (e) { /* la respuesta no era JSON */ }
-
-      if (!res.ok || !json.url) {
-        setConnectError(`No se pudo iniciar la conexión (código ${res.status}): ${json.error || text.slice(0, 300) || 'sin más detalle'}`)
-        setConnecting(false)
-        return
-      }
-      window.location.assign(json.url)
-    } catch (err) {
-      setConnectError('No se pudo iniciar la conexión: ' + err.message)
-      setConnecting(false)
-    }
-  }
-
-  return (
-    <div className="panel">
-      <h3>Mi Google Calendar</h3>
-      {googleResult === 'success' && <div className="helptext" style={{ color: 'var(--teal-dark)', marginBottom: 10 }}>✓ Cuenta conectada correctamente.</div>}
-      {googleResult === 'error' && <div className="fielderr" style={{ marginBottom: 10 }}>No se pudo conectar tu cuenta. Intenta de nuevo.</div>}
-      {connectError && <div className="fielderr" style={{ marginBottom: 10 }}>{connectError}</div>}
-      <div className="helptext" style={{ marginBottom: 10 }}>
-        Cada persona del equipo conecta su propio calendario — los servicios que agendes se crean en el tuyo, no en el de nadie más.
-      </div>
-      {status?.connected ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span className="badge rec">CONECTADO</span>
-          <span className="muted">{status.googleEmail}</span>
-          <button className="btn ghost small" style={{ marginLeft: 'auto' }} onClick={connect} disabled={connecting}>
-            {connecting ? 'Conectando…' : 'Volver a conectar'}
-          </button>
-        </div>
-      ) : (
-        <button className="btn teal small" onClick={connect} disabled={connecting}>
-          {connecting ? 'Conectando…' : 'Conectar mi Google Calendar'}
-        </button>
-      )}
-    </div>
-  )
 }
-
-// Fase 6.3B — términos/pago específicos por tipo. Al guardar, un override
-// vacío (o solo espacios) se ELIMINA de la clave en vez de guardarse como ''
-// — así {} sigue significando limpiamente "sin overrides". Nunca toca
-// ninguna clave que no sea una de estas tres (una clave futura desconocida
-// sobrevive intacta).
-const QUOTE_TYPES = [
-  { key: 'instalacion', label: '🔧 Instalación' },
-  { key: 'servicio', label: '🛠️ Servicio' },
-  { key: 'venta', label: '📦 Venta de productos' },
-]
-function cleanByType(obj) {
-  const next = { ...(obj || {}) }
-  QUOTE_TYPES.forEach(({ key }) => {
-    const v = (next[key] ?? '').toString().trim()
-    if (v) next[key] = v
-    else delete next[key]
-  })
-  return next
-}
-
-const RENEWAL_TEMPLATE_GROUPS = [
-  { prefix: 'renewal_', title: 'Solo se renovó la vigencia' },
-  { prefix: 'renewal_content_', title: 'Se actualizó el contenido y la vigencia' },
-  { prefix: 'renewal_update_', title: 'Renovada antes: se actualizó el contenido sin ampliar la vigencia' },
-]
 
 export default function ConfiguracionPage() {
-  const [config, setConfig] = useState(null)
-  const [saving, setSaving] = useState(false)
-  const [expandedTypes, setExpandedTypes] = useState({})
+  return <Suspense fallback={<div>Cargando…</div>}><Ajustes /></Suspense>
+}
 
-  useEffect(() => {
-    supabase.from('app_config').select('*').eq('id', 1).single().then(({ data }) => setConfig(data))
+function Ajustes() {
+  const params = useSearchParams()
+  const [googleResult] = useState(() => params.get('google'))
+  const [picked, setPicked] = useState(() => (params.get('google') ? 'conexiones' : sectionById(params.get('seccion'))?.id || null))
+  const view = picked || 'empresa'
+
+  const [load, setLoad] = useState({ status: 'loading' })
+  const [data, setData] = useState(null) // { row, base, form }
+  const [busy, setBusy] = useState(false)
+  const [attempted, setAttempted] = useState({}) // sección -> true tras intentar guardar
+  const [notice, setNotice] = useState(null) // { section, tone, text }
+  const [conflict, setConflict] = useState(null) // { section, conflicts, seen, row }
+  const [ask, setAsk] = useState(null) // { resolve }
+  const [jump, setJump] = useState(0) // cada guardado con errores en Empresa lleva la vista al aviso general
+  const [trail, setTrail] = useState({ view, dir: '' }) // dir: '' al abrir; 'next' | 'prev' al cambiar de sección
+  if (trail.view !== view) setTrail({ view, dir: ORDER.indexOf(view) > ORDER.indexOf(trail.view) ? 'next' : 'prev' })
+  const summaryRef = useRef(null)
+  const [google, setGoogle] = useState('loading') // estado de la conexión de Google (lo informa su tarjeta)
+  const [tour, setTour] = useState('') // sección con la guía abierta
+  const [version, setVersion] = useState({}) // sección -> veces reiniciada: vuelve a montar sus tarjetas
+
+  const apply = useCallback((result) => {
+    if (!result.ok) { setLoad({ status: 'error' }); return }
+    const form = toForm(result.row)
+    setData({ row: result.row, base: form, form })
+    setLoad({ status: 'ready' })
+  }, [])
+  useEffect(() => { readConfig(supabase).then(apply) }, [apply])
+  // Cada fila que entrega el servidor (al abrir, al guardar o al resolver un conflicto) actualiza también el nombre y el logo del marco, sin recargar.
+  const { publish } = useIdentity()
+  const serverRow = data?.row
+  useEffect(() => { publish(serverRow) }, [serverRow, publish])
+  const retryLoad = () => { setLoad({ status: 'loading' }); readConfig(supabase).then(apply) }
+
+  const dirtyAll = data ? dirtyKeys(data.base, data.form) : []
+  const dirtyIn = (section) => (data ? dirtyKeys(data.base, data.form, section) : [])
+  const dirty = dirtyAll.length > 0
+
+  // ---------- Salir con cambios pendientes ----------
+  // Igual que el Cotizador: el menú de Donnie consulta lib/unsavedGuard; cerrar o recargar usa el aviso del navegador; «Atrás» usa UNA entrada
+  // centinela en el historial.
+  const latest = useRef({})
+  const sentinel = useRef(false)
+  const leaving = useRef(false) // confirmada la salida: no se vuelve a poner la entrada centinela mientras se navega
+  const askRef = useRef(null)
+  useEffect(() => { latest.current = { data, view, dirty } })
+
+  const askUser = useCallback(() => new Promise((resolve) => {
+    if (askRef.current) { resolve(false); return }
+    askRef.current = { resolve }
+    setAsk({ resolve })
+  }), [])
+  const answer = (ok) => { const a = askRef.current; askRef.current = null; if (ok) leaving.current = true; setAsk(null); if (a) a.resolve(ok) }
+
+  const discard = useCallback((section) => {
+    setData((d) => {
+      if (!d) return d
+      const form = { ...d.form }
+      for (const k of dirtyKeys(d.base, d.form, section)) form[k] = d.base[k]
+      return { ...d, form }
+    })
+    setAttempted((a) => (section ? { ...a, [section]: false } : {}))
+    setNotice(null)
   }, [])
 
-  if (!config) return <div>Cargando…</div>
+  const pushSentinel = useCallback(() => {
+    if (sentinel.current || leaving.current) return
+    window.history.pushState({ dnGuard: true }, '', window.location.href)
+    sentinel.current = true
+  }, [])
+  const popSentinel = useCallback(() => new Promise((resolve) => {
+    if (!sentinel.current) { resolve(); return }
+    sentinel.current = false
+    const t = setTimeout(resolve, 700)
+    window.addEventListener('popstate', () => { clearTimeout(t); resolve() }, { once: true })
+    window.history.back()
+  }), [])
 
-  function set(field, value) { setConfig((c) => ({ ...c, [field]: value })) }
-  function setTypeField(kind, quoteType, value) {
-    setConfig((c) => ({ ...c, [kind]: { ...(c[kind] || {}), [quoteType]: value } }))
-  }
-  function toggleType(key) { setExpandedTypes((e) => ({ ...e, [key]: !e[key] })) }
-  async function handleLogoUpload(e) {
-    const file = e.target.files[0]
-    if (!file) return
-    if (file.size > 1.5 * 1024 * 1024) { alert('La imagen pesa demasiado. Usa un archivo menor a 1.5 MB.'); return }
-    const path = `logo-${Date.now()}.${file.name.split('.').pop()}`
-    const { error } = await supabase.storage.from('logos').upload(path, file, { upsert: true })
-    if (error) { alert('No se pudo subir el logo: ' + error.message); return }
-    const { data } = supabase.storage.from('logos').getPublicUrl(path)
-    await supabase.from('app_config').update({ logo_url: data.publicUrl }).eq('id', 1)
-    set('logo_url', data.publicUrl)
+  useEffect(() => {
+    registerUnsavedGuard(() => latest.current.dirty)
+    registerLeaveInterceptor(async () => {
+      if (!(await askUser())) return false
+      latest.current = { ...latest.current, dirty: false }
+      discard()
+      await popSentinel()
+      return true
+    })
+    const onBeforeUnload = (e) => { if (latest.current.dirty) { e.preventDefault(); e.returnValue = '' } }
+    const onPop = () => {
+      if (!sentinel.current) return
+      sentinel.current = false
+      const now = latest.current
+      if (!now.dirty) { window.history.back(); return }
+      askUser().then((ok) => {
+        if (!ok) { pushSentinel(); return }
+        latest.current = { ...latest.current, dirty: false }
+        discard()
+        window.history.back()
+      })
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    window.addEventListener('popstate', onPop)
+    return () => {
+      registerUnsavedGuard(null)
+      registerLeaveInterceptor(null)
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      window.removeEventListener('popstate', onPop)
+    }
+  }, [askUser, discard, popSentinel, pushSentinel])
+
+  // La dirección refleja la sección (recargar la conserva).
+  useEffect(() => {
+    const url = view ? `/configuracion?seccion=${view}` : '/configuracion'
+    const { pathname, search } = window.location
+    if (pathname !== '/configuracion' || pathname + search === url || (view === 'conexiones' && search.includes('google='))) return
+    window.history.replaceState(null, '', url)
+  }, [view])
+
+  useEffect(() => { if (dirty && !ask) pushSentinel() }, [dirty, view, ask, pushSentinel])
+
+  // ---------- Paso entre secciones ----------
+  useLayoutEffect(() => {
+    if (!trail.dir) return
+    // Lo que ya queda a la vista entra en cascada junto con la sección (data-cascade) y no repite la aparición por tarjeta (DonnieReveal);
+    // lo que está más abajo aparece al desplazarse, como en el resto de Donnie.
+    const inView = [...document.querySelectorAll('.dn-cfg-content .dn-card')].filter((el) => el.getBoundingClientRect().top < window.innerHeight)
+    inView.forEach((el, i) => { el.setAttribute('data-rv', 'done'); el.setAttribute('data-cascade', String(Math.min(i, 3))) })
+  }, [trail])
+  useEffect(() => {
+    const box = jump ? summaryRef.current : null
+    if (!box) return
+    box.focus({ preventScroll: true })
+    box.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }, [jump])
+
+  // ---------- Edición y guardado ----------
+  const set = (key, value) => {
+    leaving.current = false
+    setData((d) => ({ ...d, form: { ...d.form, [key]: value } }))
+    setNotice(null)
   }
 
-  async function save() {
-    setSaving(true)
-    const { id, next_quote_number, next_receipt_number, ...rest } = config
-    const terms_by_type = cleanByType(rest.terms_by_type)
-    const bank_info_by_type = cleanByType(rest.bank_info_by_type)
-    const payload = { ...rest, terms_by_type, bank_info_by_type }
-    const { error } = await supabase.from('app_config').update(payload).eq('id', 1)
-    setSaving(false)
-    if (error) { alert('No se pudo guardar: ' + error.message); return }
-    setConfig((c) => ({ ...c, terms_by_type, bank_info_by_type }))
-    alert('Configuración guardada.')
+  // Errores visibles: solo tras intentar guardar esa sección.
+  const errors = data && view && attempted[view] ? sectionErrors(view, data.base, data.form) : {}
+  const errorKeys = Object.keys(errors)
+
+  async function save(section, typed, seen = {}) {
+    setNotice(null)
+    const none = () => setNotice({ section, tone: 'ok', text: 'No quedaban cambios por guardar.' })
+    const waiting = section === 'empresa' && !!sectionGaps(typed.row).empresa // con datos obligatorios por completar, «Guardar» los señala aunque no haya cambios
+    if (!dirtyKeys(typed.base, typed.form, section).length && !waiting) { setData(typed); none(); return }
+    const current = section === 'empresa' ? { ...typed, form: trimRequired(typed.form) } : typed
+    const invalid = Object.keys(sectionErrors(section, current.base, current.form))
+    if (invalid.length) {
+      setData(typed)
+      setAttempted((a) => ({ ...a, [section]: true }))
+      if (section === 'empresa') { setJump((n) => n + 1); return }
+      setNotice({ section, tone: 'error', text: fixText(invalid.length) })
+      requestAnimationFrame(() => document.getElementById(fieldId(invalid[0]))?.focus())
+      return
+    }
+    const keys = dirtyKeys(current.base, current.form, section)
+    if (!keys.length) { setData(current); none(); return }
+    setData(current)
+    setBusy(true)
+    const result = await saveSettings({ db: supabase, base: current.base, form: current.form, keys, seen })
+    setBusy(false)
+    if (result.status === 'conflict') { setConflict({ section, conflicts: result.conflicts, seen, row: result.row }); return }
+    if (result.status === 'error') { setNotice({ section, tone: 'error', text: result.message }); return }
+    const pending = dirtyKeys(current.base, current.form).filter((k) => !keys.includes(k))
+    const others = Object.keys(current.base).filter((k) => !keys.includes(k) && !pending.includes(k) && !same(k, current.base[k], readValue(result.row, k)))
+    setData({ row: result.row, ...rebase(result.row, current.base, current.form, pending) })
+    setAttempted((a) => ({ ...a, [section]: false }))
+    setTour('')
+    const also = others.length ? ` También se actualizó en pantalla lo que cambió otra sesión: ${others.map((k) => fieldByKey(k).label).join(', ')}.` : ''
+    setNotice({ section, tone: 'ok', text: (result.written.length ? 'Cambios guardados.' : 'Ya estaban guardados.') + also })
   }
+
+  // ---------- Reiniciar una sección ----------
+  const runReset = (section, { seen, google }) => (section === 'conexiones'
+    ? disconnectGoogle(google)
+    : resetSection({ db: supabase, section, base: data.base, baseLogo: data.row.logo_url || '', seen }))
+
+  function afterReset(section, result) {
+    if (result.row) {
+      // Lo pendiente de las OTRAS secciones se conserva; lo de esta se descarta.
+      setData((d) => ({ row: result.row, ...rebase(result.row, d.base, d.form, dirtyKeys(d.base, d.form).filter((k) => fieldByKey(k).section !== section)) }))
+    }
+    setAttempted((a) => ({ ...a, [section]: false }))
+    setVersion((v) => ({ ...v, [section]: (v[section] || 0) + 1 }))
+    setNotice({ section, tone: 'ok', reset: true, text: 'Sección reiniciada.' })
+    setTour(section)
+  }
+
+  // (Las comprobaciones evitan que el compilador de React lea `data` o `conflict` durante el renderizado, cuando todavía son null.)
+  function keepTheirs() {
+    const c = conflict
+    if (!c || !data) return
+    setConflict(null)
+    const base = { ...data.base }
+    const form = { ...data.form }
+    for (const x of c.conflicts) { base[x.key] = x.theirs; form[x.key] = x.theirs }
+    save(c.section, { row: c.row, base, form }, c.seen)
+  }
+  function overwrite() {
+    const c = conflict
+    if (!c || !data) return
+    setConflict(null)
+    const seen = { ...c.seen }
+    for (const x of c.conflicts) seen[x.key] = x.theirs
+    save(c.section, data, seen)
+  }
+
+  // Cerrar el aviso de conflicto sin guardar: lo escrito sigue y el motivo queda a la vista junto a «Guardar».
+  function cancelConflict() {
+    const c = conflict
+    if (!c) return
+    setConflict(null)
+    const names = c.conflicts.map((x) => `«${x.label}»`).join(', ')
+    setNotice({ section: c.section, tone: 'error', text: `No se guardó: otra sesión cambió ${names}. Lo que escribiste sigue en pantalla.` })
+  }
+
+  const onLogoSaved = (row) => {
+    setData((d) => ({ row, ...rebase(row, d.base, d.form, dirtyKeys(d.base, d.form)) }))
+  }
+
+  const go = (id) => { if (id === view) return; leaving.current = false; setNotice(null); setTour(''); setPicked(id); window.scrollTo(0, 0) }
+
+  const head = (
+    <div className="dn-h-head">
+      <div>
+        <h1>Ajustes</h1>
+        <p>Configura los datos de tu empresa que compartes con todo el equipo</p>
+      </div>
+    </div>
+  )
+
+  if (load.status === 'loading') {
+    return (
+      <div className="dn-home dn-cfg" aria-busy="true">
+        {head}
+        <div className="dn-c-skel" role="status" data-testid="ajustes-loading">
+          <span className="dn-sr">Cargando los ajustes…</span>
+          {[0, 1, 2].map((i) => <div className="dn-c-skel-row" key={i} aria-hidden="true" />)}
+        </div>
+      </div>
+    )
+  }
+  if (load.status === 'error') {
+    return (
+      <div className="dn-home dn-cfg">
+        {head}
+        <div className="dn-h-empty" data-testid="ajustes-error" role="alert">
+          <b>No se pudieron cargar los ajustes</b>
+          <span>Revisa tu conexión. No se cambió nada.</span>
+          <button type="button" className="dn-h-btn dn-h-primary" onClick={retryLoad}>Reintentar</button>
+        </div>
+      </div>
+    )
+  }
+
+  const ctx = { base: data.base, form: data.form, errors, set }
+  const section = sectionById(view)
+  const pendingHere = dirtyIn(view).length
+  const gaps = sectionGaps(data.row) // lo que falta según lo GUARDADO
+  const gap = gaps[view] ? GAP_TEXT[view](sentenceList(gaps[view])) : null
+  const required = view === 'empresa' && !!gap
+  // Sin nada que reiniciar no hay botón. Google: solo con una conexión registrada.
+  const nothingToReset = view === 'conexiones' ? google !== 'connected' : isResetState(view, data.row)
+  const note = notice?.section === view ? notice : null
+  const saved = note?.tone === 'ok' && !note.reset && !pendingHere // recién confirmado por el servidor y sin nada pendiente
 
   return (
-    <div>
-      <h2 className="pagetitle">Ajustes</h2>
-      <div className="pagesub">Estos datos aparecen en tus cotizaciones, recibos y mensajes.</div>
-
-      <Suspense fallback={null}><GoogleConnectPanel /></Suspense>
-
-      <div className="panel">
-        <h3>Datos de la empresa</h3>
-        <div className="fieldrow">
-          <div className="field"><label>Nombre de la empresa</label><input value={config.company_name || ''} onChange={(e) => set('company_name', e.target.value)} /></div>
-          <div className="field"><label>Teléfono</label><input value={config.phone || ''} onChange={(e) => set('phone', e.target.value)} /></div>
+    <div className="dn-home dn-cfg" data-tour={tour === view ? '1' : undefined}>
+      {head}
+      <div className="dn-cfg-layout">
+        <div className="dn-cfg-side">
+          <SectionNav view={view} hasChanges={(id) => dirtyIn(id).length > 0} disabled={busy} missing={(id) => !!gaps[id]} onPick={go} />
         </div>
-        <div className="fieldrow">
-          <div className="field"><label>Correo</label><input value={config.email || ''} onChange={(e) => set('email', e.target.value)} /></div>
-          <div className="field"><label>Dirección</label><input value={config.address || ''} onChange={(e) => set('address', e.target.value)} /></div>
-        </div>
-      </div>
-
-      <div className="panel">
-        <h3>Logotipo</h3>
-        <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ width: 64, height: 64, border: '1px solid var(--line)', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', background: '#FAFAFA' }}>
-            {config.logo_url ? <img src={config.logo_url} alt="" style={{ maxWidth: '100%', maxHeight: '100%' }} /> : <span className="muted" style={{ fontSize: 10 }}>Sin logo</span>}
-          </div>
-          <div>
-            <input type="file" accept="image/png,image/jpeg" onChange={handleLogoUpload} />
-            <div className="helptext" style={{ marginTop: 6, marginBottom: 0 }}>PNG o JPG, menor a 1.5 MB. Se sube a Supabase Storage y se guarda al instante.</div>
-          </div>
-        </div>
-      </div>
-
-      <div className="panel">
-        <h3>Impuestos y vigencia</h3>
-        <div className="fieldrow">
-          <div className="field">
-            <label><input type="checkbox" checked={!!config.apply_iva} onChange={(e) => set('apply_iva', e.target.checked)} style={{ width: 'auto', marginRight: 6 }} />Aplicar IVA</label>
-            <input type="number" min="0" step="0.1" value={config.iva_rate} onChange={(e) => set('iva_rate', parseFloat(e.target.value) || 0)} style={{ marginTop: 6 }} />
-          </div>
-          <div className="field"><label>Vigencia por defecto (días)</label><input type="number" min="1" value={config.valid_days} onChange={(e) => set('valid_days', parseInt(e.target.value) || 1)} /></div>
-        </div>
-      </div>
-
-      <div className="panel">
-        <h3>Textos del documento</h3>
-        <div className="field"><label>Términos y condiciones (cotización)</label><textarea value={config.terms || ''} onChange={(e) => set('terms', e.target.value)} /></div>
-        <div className="field">
-          <label>Datos de pago</label>
-          <textarea value={config.bank_info || ''} onChange={(e) => set('bank_info', e.target.value)} />
-        </div>
-        <div className="helptext" style={{ marginBottom: 0 }}>
-          Los datos de pago se incluyen en la cotización, no en el recibo. El recibo confirma la contratación; no acredita un pago.
-          Los recibos anteriores mantienen su funcionamiento previo: al descargarlos pueden utilizar los datos de empresa y el logo vigentes en Ajustes.
-        </div>
-      </div>
-
-      <div className="panel">
-        <h3>Términos y pago específicos por tipo</h3>
-        <div className="helptext" style={{ marginTop: 0 }}>
-          Opcionales, por tipo de cotización. Los <strong>términos específicos</strong> se agregan después de los generales de arriba (nunca los sustituyen). Los <strong>datos de pago específicos</strong>, cuando existen, reemplazan a los generales solo para ese tipo.
-        </div>
-        {QUOTE_TYPES.map((t) => (
-          <div key={t.key} style={{ borderBottom: '1px solid #EEF0F1', paddingBottom: 10, marginBottom: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <strong style={{ fontSize: 13 }}>{t.label}</strong>
-              <button type="button" className="hist-toggle" aria-expanded={!!expandedTypes[t.key]} title="Ver términos y pago específicos" onClick={() => toggleType(t.key)}>
-                {expandedTypes[t.key] ? '▲' : '▼'}
-              </button>
+        <div className="dn-cfg-content" key={view} data-enter={trail.dir || undefined} data-tone={view}>
+          <h2 className="dn-cfg-title"><span className="dn-cfg-titleico"><DonnieIcon name={section.icon} /></span>{section.label}</h2>
+          {gap && (
+            <div className="dn-cfg-missing" data-testid="missing">
+              <span className="dn-cfg-pending" data-testid="pending-chip">{gap[0]}</span>
+              <p>{gap[1]}</p>
             </div>
-            {expandedTypes[t.key] && (
-              <div style={{ marginTop: 10 }}>
-                <div className="field">
-                  <label>Términos específicos</label>
-                  <textarea
-                    value={(config.terms_by_type || {})[t.key] || ''}
-                    onChange={(e) => setTypeField('terms_by_type', t.key, e.target.value)}
-                    placeholder="Opcional — se agrega después de los términos generales"
-                  />
-                </div>
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label>Datos de pago específicos</label>
-                  <textarea
-                    value={(config.bank_info_by_type || {})[t.key] || ''}
-                    onChange={(e) => setTypeField('bank_info_by_type', t.key, e.target.value)}
-                    placeholder="Opcional — reemplaza los datos de pago generales para este tipo"
-                  />
-                </div>
+          )}
+          {view === 'empresa' && errorKeys.length > 0 && (
+            <div className="dn-cfg-summary" role="alert" tabIndex={-1} ref={summaryRef} data-testid="error-summary">
+              <b>{fixText(errorKeys.length)}</b>
+              <ul>
+                {errorKeys.map((k) => (
+                  <li key={k}><button type="button" data-testid={`goto-${k}`} onClick={() => document.getElementById(fieldId(k))?.focus()}>{errors[k]}</button></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <fieldset className="dn-cfg-fields" disabled={busy} key={version[view] || 0}>
+            {view === 'empresa' && <EmpresaSection ctx={ctx} logoUrl={data.row.logo_url || ''} onLogoSaved={onLogoSaved} />}
+            {view === 'cotizaciones' && <CotizacionesSection ctx={ctx} />}
+            {view === 'mensajes' && <MensajesSection ctx={ctx} />}
+            {view === 'conexiones' && <ConexionesSection googleResult={version.conexiones ? null : googleResult} onStatus={setGoogle} />}
+          </fieldset>
+          {view === 'conexiones' && note && <p className="dn-cfg-okline" role="status" data-testid="reset-done">Conexión reiniciada.</p>}
+          <ResetSection section={view} label={section.label} unsaved={pendingHere} disabled={busy} hidden={nothingToReset} run={runReset} onDone={afterReset} />
+          {view !== 'conexiones' && (
+            <div className="dn-cfg-savebar" data-testid="savebar" data-dirty={pendingHere ? '1' : undefined} data-saved={saved ? '1' : undefined}>
+              <div className="dn-cfg-savetx">
+                {note
+                  ? <p className={note.tone === 'error' ? 'dn-cfg-error' : 'dn-cfg-okline'} role={note.tone === 'error' ? 'alert' : 'status'} data-testid="save-notice">{note.tone === 'ok' && <span className="dn-cfg-tick" aria-hidden="true"><DonnieIcon name="tick" /></span>}{note.text}</p>
+                  : view === 'empresa' && errorKeys.length
+                    ? <p className="dn-cfg-error" data-testid="save-errors">{fixText(errorKeys.length)}</p>
+                    : <p className="dn-cfg-hint" data-testid="save-count">{pendingHere ? countText(pendingHere) : required ? 'Faltan datos obligatorios' : 'Sin cambios pendientes'}</p>}
               </div>
-            )}
-          </div>
-        ))}
+              <button type="button" className="dn-h-btn" data-testid="discard" disabled={busy || !pendingHere} onClick={() => discard(view)}>Descartar</button>
+              <button type="button" className="dn-h-btn dn-h-primary" data-testid="save" disabled={busy || (!pendingHere && !required)} onClick={() => save(view, data)}>{busy ? 'Guardando…' : saved ? <><DonnieIcon name="tick" />Guardado</> : 'Guardar cambios'}</button>
+            </div>
+          )}
+        </div>
       </div>
+      {tour === view && <SectionTour key={`${view}-${version[view] || 0}`} section={view} onClose={() => setTour('')} />}
 
-      <div className="panel">
-        <h3>Plantillas para cotizaciones</h3>
-        <div className="helptext">Variables: {'{cliente} {empresa} {folio} {tipo} {Tipo} {total} {vigencia} {telefono_empresa} {referencia} {link}'}</div>
-        <div className="helptext">{'{link}'} es el enlace para revisar y aceptar la cotización en línea (solo cotizaciones publicadas y vigentes). Si una cotización no tiene enlace —por ejemplo, una antigua— se omite la línea completa donde escribas {'{link}'}; ponlo en una línea propia, como «Revísala y acéptala aquí: {'{link}'}».</div>
-        <div className="field"><label>Asunto del correo</label><input value={config.email_subject_template || ''} onChange={(e) => set('email_subject_template', e.target.value)} /></div>
-        <div className="field"><label>Cuerpo del correo</label><textarea style={{ minHeight: 130 }} value={config.email_body_template || ''} onChange={(e) => set('email_body_template', e.target.value)} /></div>
-        <div className="field"><label>Mensaje de WhatsApp</label><textarea value={config.whatsapp_template || ''} onChange={(e) => set('whatsapp_template', e.target.value)} /></div>
-      </div>
-
-      <div className="panel" data-testid="renewal-templates">
-        <h3>Plantillas para cotizaciones renovadas o actualizadas</h3>
-        <div className="helptext">Se usan al enviar una versión renovada o actualizada que sigue abierta. No cambian las plantillas de primer envío. Una cotización vencida usa un aviso fijo que no invita a aceptarla. Variables: las de arriba y {'{fecha_vencimiento}'}.</div>
-        {'renewal_email_subject_template' in config ? RENEWAL_TEMPLATE_GROUPS.map((g) => (
-          <fieldset key={g.prefix} style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
-            <legend style={{ fontWeight: 600 }}>{g.title}</legend>
-            {[['email_subject_template', 'Asunto del correo'], ['email_body_template', 'Cuerpo del correo'], ['whatsapp_template', 'Mensaje de WhatsApp']].map(([k, label]) => (
-              <div className="field" key={k}>
-                <label htmlFor={g.prefix + k}>{label}</label>
-                {k === 'email_subject_template'
-                  ? <input id={g.prefix + k} value={config[g.prefix + k] || ''} placeholder={RENEWAL_TEMPLATE_DEFAULTS[g.prefix + k]} onChange={(e) => set(g.prefix + k, e.target.value)} />
-                  : <textarea id={g.prefix + k} style={{ minHeight: 90 }} value={config[g.prefix + k] || ''} placeholder={RENEWAL_TEMPLATE_DEFAULTS[g.prefix + k]} onChange={(e) => set(g.prefix + k, e.target.value)} />}
+      <DonnieModal
+        open={!!conflict} id="dn-cfg-conflict" icon="alert" tone="warn" className="dn-cfg-modal" onCancel={cancelConflict}
+        title="Otra sesión cambió lo mismo que tú"
+        actions={<>
+          <button type="button" className="dn-h-btn dn-h-primary" data-autofocus data-testid="conflict-cancel" onClick={cancelConflict}>Volver sin guardar</button>
+          <button type="button" className="dn-h-btn" data-testid="conflict-theirs" onClick={keepTheirs}>Conservar lo guardado y guardar lo demás</button>
+          <button type="button" className="dn-h-btn" data-testid="conflict-mine" onClick={overwrite}>Reemplazar con lo mío</button>
+        </>}
+      >
+        {conflict && (
+          <>
+            <p>No se ha guardado nada. Mientras editabas, se guardó otro valor en:</p>
+            {conflict.conflicts.map((x) => (
+              <div className="dn-cfg-diff" key={x.key} data-testid="conflict-item" data-key={x.key}>
+                <b>{x.label}</b>
+                <dl>
+                  <dt>Guardado ahora</dt><dd data-testid="conflict-value-theirs">{shown(x.theirs)}</dd>
+                  <dt>Lo tuyo</dt><dd data-testid="conflict-value-mine">{shown(x.mine)}</dd>
+                </dl>
               </div>
             ))}
-          </fieldset>
-        )) : (
-          <div className="helptext" data-testid="renewal-templates-pending">Para editarlas falta aplicar la actualización de la base de datos. Mientras tanto se usan los textos base.</div>
+          </>
         )}
-      </div>
+      </DonnieModal>
 
-      <div className="panel">
-        <h3>Plantillas para recibos</h3>
-        <div className="helptext">Se usan al enviar un registro marcado como "recibo" — normalmente un tono de confirmación, no de propuesta.</div>
-        <div className="field"><label>Asunto del correo</label><input value={config.receipt_email_subject_template || ''} onChange={(e) => set('receipt_email_subject_template', e.target.value)} /></div>
-        <div className="field"><label>Cuerpo del correo</label><textarea style={{ minHeight: 130 }} value={config.receipt_email_body_template || ''} onChange={(e) => set('receipt_email_body_template', e.target.value)} /></div>
-        <div className="field"><label>Mensaje de WhatsApp</label><textarea value={config.receipt_whatsapp_template || ''} onChange={(e) => set('receipt_whatsapp_template', e.target.value)} /></div>
-      </div>
-
-      <div className="savebar">
-        <button className="btn teal" disabled={saving} onClick={save}>{saving ? 'Guardando…' : 'Guardar configuración'}</button>
-      </div>
+      <DonnieModal
+        open={!!ask} id="dn-cfg-leave" icon="alert" tone="warn" onCancel={() => answer(false)} title="Hay cambios sin guardar"
+        actions={<>
+          <button type="button" className="dn-h-btn dn-h-primary" data-autofocus data-testid="leave-stay" onClick={() => answer(false)}>Seguir editando</button>
+          <button type="button" className="dn-h-btn" data-testid="leave-go" onClick={() => answer(true)}>Salir sin guardar</button>
+        </>}
+      >
+        <p>Si sales ahora, se perderán los cambios de Ajustes que no has guardado.</p>
+      </DonnieModal>
     </div>
   )
 }

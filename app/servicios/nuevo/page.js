@@ -12,7 +12,7 @@ import { newServiceSyncAlertText, describeServiceWriteError, describeUnconfirmed
 import { withDeadline, fetchServiceApi } from '@/lib/serviceRequest'
 import { instantFromInput } from '@/lib/businessTime'
 import { fiscalCompact, clientSnapshotOf } from '@/lib/fiscalDisplay'
-import { fetchCalendarConnection, describeConnection, syncContextOf } from '@/lib/calendarConnection'
+import { fetchCalendarConnection, describeConnection, syncContextOf, isNotConnected } from '@/lib/calendarConnection'
 import FiscalLines from '@/components/FiscalLines'
 import DonnieIcon from '@/components/DonnieIcon'
 import DonnieModal from '@/components/DonnieModal'
@@ -28,7 +28,7 @@ function ConnectionBand({ conn }) {
     <div className="dn-a-band" data-tone={d.tone} role="status" data-testid="conn-band">
       <DonnieIcon name={d.tone === 'ok' ? 'check' : 'alert'} />
       <div className="dn-a-band-main"><b>Google Calendar</b>{d.text}<small>{d.note}</small></div>
-      {d.action && <div className="dn-a-band-acts"><a className="dn-h-btn" href={d.action.href}>{d.action.label}</a></div>}
+      {d.action && <div className="dn-a-band-acts"><a className="dn-h-btn" href={d.action.href} target="_blank" rel="noopener">{d.action.label}</a></div>}
     </div>
   )
 }
@@ -58,17 +58,19 @@ function NuevoServicioInner() {
     return () => { cancelled = true }
   }, [quoteIdParam])
 
-  // Conexión de Calendar (solo lectura). Si falla, la franja lo dice sin bloquear nada.
+  // Conexión de Calendar (solo lectura). Si falla, la franja lo dice sin bloquear nada. Se relee al volver a la ventana (la conexión se hace en otra pestaña).
   useEffect(() => {
     let cancelled = false
-    ;(async () => {
+    const read = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession()
         const c = session?.access_token ? await fetchCalendarConnection(session.access_token) : { ok: false }
         if (!cancelled) setConn(c)
       } catch { if (!cancelled) setConn({ ok: false }) }
-    })()
-    return () => { cancelled = true }
+    }
+    read()
+    window.addEventListener('focus', read)
+    return () => { cancelled = true; window.removeEventListener('focus', read) }
   }, [])
 
   const ready = target && target.key === keyOf(quoteIdParam) ? target : null
@@ -119,7 +121,14 @@ function NuevoServicioInner() {
       }
 
       const { data: { session } } = await withDeadline(() => supabase.auth.getSession())
-      if (startAtIso) payload.calendar_owner = session?.user?.id
+      // N3-K1: sin Google conectado (comprobado ahora) no se intenta sincronizar y no se asigna calendario: el servicio queda solo en Donnie.
+      let offline = false
+      if (startAtIso) {
+        const now = session?.access_token ? await fetchCalendarConnection(session.access_token) : { ok: false }
+        setConn(now)
+        offline = isNotConnected(now)
+        if (!offline) payload.calendar_owner = session?.user?.id
+      }
 
       stage = 'write_unknown'
       const { data: created, error: insertError, status: insertStatus } = await withDeadline((signal) => supabase.from('services').insert(payload).select().single().abortSignal(signal))
@@ -138,6 +147,11 @@ function NuevoServicioInner() {
         return
       }
       stage = 'saved'
+
+      if (offline) {
+        setAfter({ serviceId: created.id, text: 'Se guardó solo en Donnie, sin sincronizar: tu Google Calendar no está conectado, así que no se creó ningún evento.\n\nPara crearlo, conecta tu cuenta en Ajustes → Conexiones, abre este servicio y pulsa «Reintentar sincronización».' })
+        return
+      }
 
       if (startAtIso) {
         let res = null
@@ -271,12 +285,12 @@ function NuevoServicioInner() {
           </div>
         </div>
 
-        {form.startAt && <ConnectionBand conn={conn} />}
+        {(form.startAt || isNotConnected(conn)) && <ConnectionBand conn={conn} />}
 
         {error && <p className="dn-h-notice" role="alert" data-testid="form-error">{error}</p>}
         <div className="dn-a-actions">
           <button type="button" className="dn-h-btn dn-h-primary" disabled={saving} onClick={handleSave} data-testid="save">
-            {saving ? 'Guardando…' : form.startAt ? 'Agendar servicio' : 'Guardar (pendiente de agendar)'}
+            {saving ? 'Guardando…' : !form.startAt ? 'Guardar (pendiente de agendar)' : isNotConnected(conn) ? 'Agendar solo en Donnie' : 'Agendar servicio'}
           </button>
           <button type="button" className="dn-h-btn" data-testid="cancel" onClick={goBack}>Cancelar</button>
         </div>

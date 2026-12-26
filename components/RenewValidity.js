@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabaseClient'
 import { publishQuoteRevision } from '@/lib/quotePublication'
 import { triggerPdfDownload } from '@/lib/pdf'
 import { renewQuoteValidity, recoverRenewal } from '@/lib/quoteRenewal'
+import { sentenceList } from '@/lib/settingsStatus'
 import { formatYmdEs, addDaysYmd, fetchServerToday, instantOfDay, todayMX } from '@/lib/quoteValidity'
 import { daysBetween, quotePdfFilename } from '@/lib/quoteRenewalInfo'
 
@@ -35,6 +36,9 @@ export default function RenewValidity({ rec, config, onClose, onDone }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  const snapshot = rec.company_snapshot
+  const snapshotGaps = snapshot ? [['terms', 'términos y condiciones'], ['bank_info', 'datos de pago']].filter(([k]) => !String(snapshot[k] ?? '').trim()).map(([, label]) => label) : []
 
   async function run() {
     if (busyRef.current || !valid) return
@@ -83,6 +87,11 @@ export default function RenewValidity({ rec, config, onClose, onDone }) {
 
         {phase !== 'done' && (
           <>
+            {snapshotGaps.length > 0 && (
+              <div className="dn-q-gap" role="status" data-testid="renew-gaps">
+                <p style={{ margin: 0 }}><b>Sin {sentenceList(snapshotGaps)}.</b> Esta cotización se publicó sin esa información: el PDF y el enlace renovados se generarán igual, sin ella. Para agregarla usa «Editar cotización».</p>
+              </div>
+            )}
             <p style={{ marginTop: 0 }}>Se publicará una <strong>versión nueva</strong> con el mismo contenido y la nueva vigencia, marcada como «Cotización renovada». El folio y el enlace son los mismos; el PDF nuevo reemplaza al vigente (los anteriores se conservan como historial).</p>
             <div className="field">
               <label htmlFor="rv-dias">Nueva vigencia: días desde hoy</label>

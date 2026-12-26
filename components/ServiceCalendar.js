@@ -5,7 +5,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { SERVICE_STATUS_LABEL as STATUS_LABEL, SERVICE_STATUS_BADGE as STATUS_BADGE } from '@/lib/serviceStatus'
 import { isQuoteCancelled } from '@/lib/serviceGuard'
-import { syncViewOf } from '@/lib/serviceSyncView'
+import { syncViewOf, needsAttention } from '@/lib/serviceSyncView'
 import { timeLabel, dayKey, multiDayRange, rangeLines, scheduleLines, daysOf, isRunning } from '@/lib/agendaView'
 import { monthCells, servicesByDay, shiftMonth } from '@/lib/calendarGrid'
 import DonnieIcon from '@/components/DonnieIcon'
@@ -30,10 +30,10 @@ const MAX_PER_CELL = { compact: 2, mid: 2, wide: 3 }
 // Color con los mismos tonos que Donnie usa en la lista; una contratación cancelada se ve neutra.
 const toneOf = (s) => (isQuoteCancelled(s.quotes) ? 'neutral' : STATUS_BADGE[s.status] || 'neutral')
 const statusOf = (s) => (isQuoteCancelled(s.quotes) ? 'Contratación cancelada' : STATUS_LABEL[s.status] || 'Estado no reconocido')
-const needsReview = (s) => syncViewOf(s).attention && !isQuoteCancelled(s.quotes)
+const needsReview = (s, me) => needsAttention(s, me) && !isQuoteCancelled(s.quotes)
 const nameOf = (s) => s.quotes?.client_name || 'Cliente'
 const rangeOf = (s) => multiDayRange(s.start_at, s.duration_minutes)
-const describe = (s) => [...(rangeOf(s) ? rangeLines(rangeOf(s)) : [s.start_at ? timeLabel(s.start_at) : 'Sin fecha']), nameOf(s), s.service_type || 'Servicio', statusOf(s), needsReview(s) ? 'Calendar por revisar' : ''].filter(Boolean).join(', ')
+const describe = (s, me) => [...(rangeOf(s) ? rangeLines(rangeOf(s)) : [s.start_at ? timeLabel(s.start_at) : 'Sin fecha']), nameOf(s), s.service_type || 'Servicio', statusOf(s), needsReview(s, me) ? 'Calendar por revisar' : ''].filter(Boolean).join(', ')
 
 // Qué representa este día para el servicio: su único día, el de inicio, uno intermedio o el de fin.
 function partOf(s, day) {
@@ -42,12 +42,12 @@ function partOf(s, day) {
   return day === days[0] ? 'inicio' : day === days[days.length - 1] ? 'fin' : 'sigue'
 }
 
-function EventChip({ s, day, onOpen }) {
+function EventChip({ s, me, day, onOpen }) {
   const range = rangeOf(s)
   const part = partOf(s, day)
   return (
-    <button type="button" className={`dn-cal-ev dn-t-${toneOf(s)}`} data-testid="cal-ev" data-id={s.id} data-status={s.status} data-part={part} title={describe(s)} aria-label={`Abrir servicio: ${describe(s)}`} onClick={() => onOpen(`/servicios/${s.id}`)}>
-      <b>{part === 'sigue' ? 'Sigue' : part === 'fin' ? `Hasta ${range.end.time}` : timeLabel(s.start_at)}{needsReview(s) ? <i className="dn-cal-warn" aria-hidden="true">!</i> : null}</b>
+    <button type="button" className={`dn-cal-ev dn-t-${toneOf(s)}`} data-testid="cal-ev" data-id={s.id} data-status={s.status} data-part={part} title={describe(s, me)} aria-label={`Abrir servicio: ${describe(s, me)}`} onClick={() => onOpen(`/servicios/${s.id}`)}>
+      <b>{part === 'sigue' ? 'Sigue' : part === 'fin' ? `Hasta ${range.end.time}` : timeLabel(s.start_at)}{needsReview(s, me) ? <i className="dn-cal-warn" aria-hidden="true">!</i> : null}</b>
       <span>{nameOf(s)}</span>
       {range ? <em className="dn-cal-end" data-testid="cal-ev-end">{part === 'fin' ? `desde ${range.start.shortDate}` : `al ${range.end.shortDate}, ${range.end.time}`}</em> : null}
     </button>
@@ -83,7 +83,7 @@ function DayList({ items, day, now, onOpen }) {
   )
 }
 
-export default function ServiceCalendar({ services, undated, now, month, onMonth, onOpen }) {
+export default function ServiceCalendar({ me, services, undated, now, month, onMonth, onOpen }) {
   const size = useSyncExternalStore(watchSize, sizeNow, () => 'wide')
   const [open, setOpen] = useState(null) // 'AAAA-MM-DD' | 'sin-fecha' | null
   const today = dayKey(now)
@@ -124,7 +124,7 @@ export default function ServiceCalendar({ services, undated, now, month, onMonth
             return (
               <button key={c.key} type="button" {...props} aria-label={`${label}. Ver la lista del día`} onClick={() => setOpen(c.key)}>
                 <span className="dn-cal-num">{c.day}</span>
-                {items.slice(0, max).map((s) => { const part = partOf(s, c.key); return <span key={s.id} className={`dn-cal-dot dn-t-${toneOf(s)}`} data-attn={needsReview(s) ? '1' : undefined} data-part={part}>{part === 'sigue' ? 'Sigue' : part === 'fin' ? 'Fin' : timeLabel(s.start_at)}</span> })}
+                {items.slice(0, max).map((s) => { const part = partOf(s, c.key); return <span key={s.id} className={`dn-cal-dot dn-t-${toneOf(s)}`} data-attn={needsReview(s, me) ? '1' : undefined} data-part={part}>{part === 'sigue' ? 'Sigue' : part === 'fin' ? 'Fin' : timeLabel(s.start_at)}</span> })}
                 {items.length > max ? <span className="dn-cal-plus">+{items.length - max}</span> : null}
               </button>
             )
@@ -134,7 +134,7 @@ export default function ServiceCalendar({ services, undated, now, month, onMonth
               {items.length
                 ? <button type="button" className="dn-cal-num dn-cal-daybtn" aria-label={`Ver la lista de ${dayTitle(c.key)}`} onClick={() => setOpen(c.key)}>{c.day}</button>
                 : <span className="dn-cal-num">{c.day}</span>}
-              {items.slice(0, max).map((s) => <EventChip key={s.id} s={s} day={c.key} onOpen={onOpen} />)}
+              {items.slice(0, max).map((s) => <EventChip key={s.id} s={s} me={me} day={c.key} onOpen={onOpen} />)}
               {items.length > max ? <button type="button" className="dn-cal-more" data-testid="cal-more" onClick={() => setOpen(c.key)}>+{items.length - max} más</button> : null}
             </div>
           )
