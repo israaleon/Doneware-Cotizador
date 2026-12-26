@@ -24,7 +24,7 @@
 .dn-word{ font-size:26px; font-weight:800; letter-spacing:-.6px; color:#fff; line-height:1; }
 .dn-jelly{ display:inline-block; position:relative; transform-origin:50% 88%; }
 .dn-dot{ display:inline-block; color:var(--dn-orange); font-style:normal; transition:transform .42s cubic-bezier(.45,0,.3,1); }
-.dn-brand.dn-hot .dn-dot{ transform:translate(var(--dn-dx,0),var(--dn-dy,0)) scale(var(--dn-cover,1)); transition:transform .5s cubic-bezier(.34,1.2,.5,1); }
+.dn-brand.dn-hot .dn-dot, .dn-hlogo.dn-hot .dn-dot{ transform:translate(var(--dn-dx,0),var(--dn-dy,0)) scale(var(--dn-cover,1)); transition:transform .5s cubic-bezier(.34,1.2,.5,1); }
 .dn-jelly.dn-jel{ animation:dn-jelly .72s cubic-bezier(.3,.7,.4,1) 1; }
 @keyframes dn-jelly{ 0%{transform:scale(1,1)} 22%{transform:scale(1.1,.9)} 42%{transform:scale(.94,1.07)} 62%{transform:scale(1.035,.97)} 82%{transform:scale(.99,1.012)} 100%{transform:scale(1,1)} }
 .dn-lema{ font-size:11.5px; line-height:1.35; color:#AEB9C6; margin-top:8px; max-width:190px; }
@@ -53,11 +53,11 @@
 /* ---------- Barra superior (escritorio y tablet) ---------- */
 .dn-topbar{ display:flex; align-items:center; gap:12px; margin-bottom:20px; min-height:46px; }
 .dn-spacer{ flex:1; }
-.dn-company{ display:flex; align-items:center; gap:10px; min-width:0; }
-.dn-logo{ width:40px; height:40px; flex:0 0 40px; border-radius:12px; background:#fff; border:1px solid var(--dn-line); display:grid; place-items:center; overflow:hidden; color:var(--dn-gray-ink); }
+.dn-company{ display:flex; align-items:center; gap:12px; min-width:0; }
+.dn-logo{ width:52px; height:52px; flex:0 0 52px; border-radius:15px; background:#fff; border:1px solid var(--dn-line); display:grid; place-items:center; overflow:hidden; color:var(--dn-gray-ink); }
 .dn-logo img{ max-width:100%; max-height:100%; object-fit:contain; display:block; }
 .dn-skeleton{ background:linear-gradient(90deg,#EDF0F5,#F6F8FB,#EDF0F5); }
-.dn-company-name{ font-weight:700; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:360px; }
+.dn-company-name{ font-weight:750; font-size:19px; line-height:1.2; letter-spacing:-.2px; min-width:0; max-width:760px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
 .dn-company-name.dn-muted{ color:var(--dn-muted); font-weight:600; }
 .dn-ghost-btn{
   display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:0 18px; border-radius:999px; border:1.5px solid var(--dn-line-2);
@@ -98,9 +98,7 @@
 
 /* ---------- Inicio ---------- */
 .dn-home{ max-width:1180px; }
-.dn-hero{ background:var(--dn-ink); color:#fff; border-radius:26px; padding:34px 36px; position:relative; overflow:hidden; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:22px; align-items:end; }
-.dn-hero::before{ content:""; position:absolute; right:-70px; top:-90px; width:300px; height:300px; border-radius:50%; background:radial-gradient(circle at 30% 30%,rgba(47,107,255,.85),rgba(47,107,255,0) 70%); }
-.dn-hero::after{ content:""; position:absolute; right:120px; bottom:-110px; width:230px; height:230px; border-radius:50%; background:radial-gradient(circle at 40% 40%,rgba(255,122,26,.65),rgba(255,122,26,0) 70%); }
+.dn-hero{ background:var(--dn-ink); color:#fff; border-radius:26px; padding:30px 32px; position:relative; overflow:hidden; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,372px); gap:28px; align-items:center; }
 .dn-hero > *{ position:relative; z-index:1; }
 .dn-eyebrow{ font-size:12px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:#AEB9C6; margin-bottom:10px; }
 .dn-hero h1{ font-size:clamp(26px,3.4vw,40px); line-height:1.08; letter-spacing:-1px; margin:0 0 12px; max-width:640px; }
@@ -116,7 +114,7 @@
 .dn-section-head a{ font-weight:700; font-size:14px; text-decoration:none; color:var(--dn-blue-ink); }
 .dn-quick{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:1fr; gap:14px; }
 .dn-tile{ display:flex; align-items:center; gap:14px; background:#fff; border:1px solid var(--dn-line); border-radius:18px; padding:16px 16px 16px 18px; text-decoration:none; color:var(--ink,#151B23); box-shadow:0 1px 2px rgba(14,17,22,.06); transition:border-color .15s,box-shadow .15s; min-height:92px; }
-.dn-tile:hover{ border-color:var(--dn-blue); box-shadow:0 10px 30px rgba(14,17,22,.10); }
+.dn-tile:hover{ box-shadow:0 10px 30px rgba(14,17,22,.10); }
 .dn-tile-ico{ width:46px; height:46px; border-radius:14px; background:var(--dn-blue-soft); color:var(--dn-blue-ink); display:grid; place-items:center; flex:0 0 46px; }
 .dn-tile-ico .dn-ic{ width:22px; height:22px; flex-basis:22px; }
 .dn-tile-tx{ min-width:0; flex:1; }
@@ -131,14 +129,12 @@
 .dn-kpi-label{ font-size:13px; color:var(--dn-muted); font-weight:600; }
 .dn-kpi-num{ font-size:34px; font-weight:800; letter-spacing:-1px; margin:6px 0 2px; line-height:1; }
 .dn-kpi-hint{ font-size:12.5px; color:var(--dn-muted); }
-.dn-kpi::after{ content:""; position:absolute; left:18px; right:18px; bottom:0; height:4px; border-radius:4px 4px 0 0; background:var(--accent); }
 .dn-kpi-skel{ min-height:110px; background:linear-gradient(90deg,#EDF0F5,#F6F8FB,#EDF0F5); }
-.dn-kpi-skel::after{ display:none; }
 .dn-card{ background:#fff; border:1px solid var(--dn-line); border-radius:26px; box-shadow:0 1px 2px rgba(14,17,22,.06); padding:22px; }
 .dn-card h2{ font-size:17px; }
 .dn-sub{ color:var(--dn-muted); font-size:13.5px; margin:0 0 12px; }
 .dn-recent{ list-style:none; margin:0; padding:0; }
-.dn-recent li{ display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:14px; align-items:center; padding:13px 0; border-top:1px solid var(--dn-line); }
+.dn-recent li{ border-top:1px solid var(--dn-line); }
 .dn-recent li:first-child{ border-top:0; }
 .dn-av{ width:42px; height:42px; border-radius:14px; background:var(--dn-gray-soft); color:var(--dn-gray-ink); display:grid; place-items:center; font-weight:800; font-size:13px; }
 .dn-recent-tx{ min-width:0; display:block; }
@@ -207,8 +203,9 @@
   .dn-mword{ font-size:21px; font-weight:800; letter-spacing:-.5px; flex:0 0 auto; }
   .dn-mword i{ color:var(--dn-orange); font-style:normal; }
   .dn-mtop .dn-company{ flex:1; min-width:0; justify-content:flex-end; }
-  .dn-mtop .dn-logo{ width:34px; height:34px; flex-basis:34px; border-radius:10px; }
-  .dn-mtop .dn-company-name{ font-size:13.5px; color:#fff; max-width:150px; }
+  .dn-mtop .dn-logo{ width:42px; height:42px; flex-basis:42px; border-radius:12px; }
+  .dn-mtop .dn-company{ gap:9px; }
+  .dn-mtop .dn-company-name{ font-size:15px; color:#fff; max-width:none; }
   .dn-mtop .dn-company-name.dn-muted{ color:#B4BFCC; }
   .dn-mtop .dn-avatar{ width:42px; height:42px; border-color:var(--dn-ink); flex:0 0 42px; }
   .dn-mtop .dn-menu{ position:fixed; left:10px; right:10px; top:64px; width:auto; max-width:none; }
@@ -235,7 +232,6 @@
   .dn-sheet-grid small{ display:block; font-size:11px; font-weight:700; color:#8A3A00; margin-top:2px; }
   .dn-toast{ bottom:96px; }
   .dn-hero{ grid-template-columns:1fr; padding:24px 20px; border-radius:24px; }
-  .dn-hero::after{ display:none; }
   .dn-hero h1{ font-size:27px; }
   .dn-hero-soon{ flex-direction:column; }
   .dn-hbtn{ width:100%; }

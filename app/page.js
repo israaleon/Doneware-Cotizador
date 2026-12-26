@@ -1,15 +1,20 @@
-// app/page.js — Inicio (N2, ronda Donnie): página principal. Banner, accesos rápidos, resumen y últimas cotizaciones.
+// app/page.js — Inicio (N2, ronda Donnie): página principal. Banner (components/DonnieHero.js), accesos rápidos, resumen y últimas cotizaciones.
 // Resumen y últimas cotizaciones salen de lecturas reales (lib/inicioLoad.js) con los estados reales del sistema; no hay indicadores ni datos de muestra.
 // Carga, fallo y «sin cotizaciones» son tres estados distintos y nunca se confunden. Los accesos disponibles usan las rutas actuales.
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
-import { QUICK_ACCESS, moduleById } from '@/lib/donnieNav'
+import { QUICK_ACCESS } from '@/lib/donnieNav'
 import { loadInicioData, logInicioFailures, isInicioEmpty, INICIO_LOAD_ERROR_MESSAGE } from '@/lib/inicioLoad'
 import { resolveQuoteServiceView } from '@/lib/quoteServiceView'
+import { historialStateHref, PENDING_SERVICES_HREF } from '@/lib/historialUrl'
+import { shouldRestore } from '@/lib/navReturn'
 import DonnieIcon from '@/components/DonnieIcon'
-import { announceSoon } from '@/components/DonnieToast'
+import DonnieHero from '@/components/DonnieHero'
+import QuickIcon from '@/components/QuickIcon'
+import InicioKpi from '@/components/InicioKpi'
+import InicioSummary from '@/components/InicioSummary'
 
 // N3-C: etiqueta visible de Inicio (valor interno lifecycle_status 'contratado' y consultas sin cambios).
 const inicioBadgeText = (text) => (text === 'Contratada' ? 'Aceptada' : text)
@@ -19,20 +24,14 @@ const initials = (name) => {
   return w.length ? w.map((x) => x[0]).join('').toUpperCase() : '·'
 }
 
-function Kpi({ label, value, hint, tone }) {
-  return (
-    <div className="dn-kpi" data-tone={tone}>
-      <div className="dn-kpi-label">{label}</div>
-      <div className="dn-kpi-num">{value}</div>
-      <div className="dn-kpi-hint">{hint}</div>
-    </div>
-  )
-}
-
 export default function InicioPage() {
   const [state, setState] = useState({ status: 'loading' }) // loading | ready | error
   const [attempt, setAttempt] = useState(0)
   const busy = useRef(false)
+  const [summary, setSummary] = useState(null) // { quote, opener } mientras el resumen está abierto
+
+  // Si se llegó a Inicio con «Atrás», ese aviso se consume aquí: abrir después Mis cotizaciones desde una tarjeta empieza con SU filtro.
+  useEffect(() => { shouldRestore() }, [])
 
   useEffect(() => {
     let active = true
@@ -52,33 +51,26 @@ export default function InicioPage() {
     setAttempt((n) => n + 1)
   }, [])
 
-  const negocio = moduleById('mi-negocio')
-  const operaciones = moduleById('operaciones')
+  // Tras una acción hecha desde el resumen: se vuelve a leer sin vaciar la pantalla; si la lectura falla se conserva lo que había.
+  const refresh = useCallback(async () => {
+    const result = await loadInicioData(supabase)
+    if (result.ok) setState({ status: 'ready', data: result })
+    else logInicioFailures(result.failures)
+  }, [])
+
   const data = state.status === 'ready' ? state.data : null
+  const expired = data ? data.counts.expired : 0
 
   return (
     <div className="dn-home">
-      <section className="dn-hero" aria-labelledby="dn-h1">
-        <div>
-          <div className="dn-eyebrow">Bienvenido a Donnie</div>
-          <h1 id="dn-h1">Nunca fue tan fácil gestionar tu negocio</h1>
-          <p>Cotiza, da seguimiento a tus clientes y agenda tus servicios desde un solo lugar.</p>
-        </div>
-        <div className="dn-hero-soon" role="group" aria-label="Próximos módulos principales">
-          {[negocio, operaciones].map((m) => (
-            <button key={m.id} type="button" className="dn-hbtn" aria-disabled="true" aria-label={`${m.label}, próximamente`} onClick={() => announceSoon(m.label)}>
-              <DonnieIcon name={m.icon} /><span>{m.label}<small>Próximamente</small></span>
-            </button>
-          ))}
-        </div>
-      </section>
+      <DonnieHero />
 
       <section className="dn-section" aria-labelledby="dn-hq">
         <div className="dn-section-head"><h2 id="dn-hq">Accesos rápidos</h2></div>
         <div className="dn-quick">
           {QUICK_ACCESS.map((m) => (
             <Link key={m.id} href={m.href} className="dn-tile">
-              <span className="dn-tile-ico"><DonnieIcon name={m.icon} /></span>
+              <span className="dn-tile-ico" data-tint={m.id}><QuickIcon name={m.icon} /></span>
               <span className="dn-tile-tx"><span className="dn-tag">{m.cat}</span><b>{m.label}</b><small>{m.desc}</small></span>
               <span className="dn-tile-go"><DonnieIcon name="right" /></span>
             </Link>
@@ -101,16 +93,16 @@ export default function InicioPage() {
         )}
         {data && (
           <div className="dn-kpis">
-            <Kpi label="En cotización" value={data.counts.precontractual} hint="aún sin contratar" tone="orange" />
-            <Kpi label="Aceptadas" value={data.counts.contracted} hint="contratación vigente" tone="blue" />
-            <Kpi label="Canceladas" value={data.counts.cancelled} hint="contratación cancelada" tone="gray" />
-            <Kpi label="Servicios por agendar" value={data.counts.pendingServices} hint="pendientes de agendar" tone="orange" />
+            <InicioKpi label="En cotización" value={data.counts.precontractual} hint={expired ? `vigentes · ${expired} vencida${expired === 1 ? '' : 's'} aparte` : 'aún sin contratar'} tone="orange" href={historialStateHref('cotizacion')} />
+            <InicioKpi label="Aceptadas" value={data.counts.contracted} hint="contratación vigente" tone="blue" href={historialStateHref('contratado')} />
+            <InicioKpi label="Canceladas" value={data.counts.cancelled} hint="contratación cancelada" tone="gray" href={historialStateHref('cancelado')} />
+            <InicioKpi label="Servicios por agendar" value={data.counts.pendingServices} hint="pendientes de agendar" tone="orange" href={PENDING_SERVICES_HREF} />
           </div>
         )}
       </section>
 
       <section className="dn-card dn-section" aria-labelledby="dn-hu">
-        <div className="dn-section-head dn-flush"><h2 id="dn-hu">Últimas cotizaciones</h2><Link href="/historial">Ver todas</Link></div>
+        <div className="dn-section-head dn-flush"><h2 id="dn-hu" tabIndex={-1} data-summary-fallback>Últimas cotizaciones</h2><Link href="/historial">Ver todas</Link></div>
         <p className="dn-sub">Lo más reciente de Mis cotizaciones.</p>
         {state.status === 'loading' && <div className="dn-list-skel" aria-busy="true" aria-label="Cargando cotizaciones">{[0, 1, 2].map((i) => <div key={i} className="dn-skel-row" aria-hidden="true" />)}</div>}
         {state.status === 'error' && (
@@ -131,18 +123,28 @@ export default function InicioPage() {
               const badge = resolveQuoteServiceView(q, []).badges[0]
               return (
                 <li key={q.id}>
-                  <span className="dn-av" aria-hidden="true">{initials(q.client_name)}</span>
-                  <span className="dn-recent-tx">
-                    <span className="dn-recent-name" title={q.client_name || ''}>{q.client_name || 'Sin nombre de cliente'}</span>
-                    <span className="dn-recent-meta">{q.folio} · {new Date(q.created_at).toLocaleDateString('es-MX')}</span>
-                  </span>
-                  <span className={`badge ${badge.tone}`}>{inicioBadgeText(badge.text)}</span>
+                  <button
+                    type="button" className="dn-recent-btn" aria-haspopup="dialog" data-testid="recent" data-folio={q.folio}
+                    aria-label={`Ver resumen de ${q.folio}, ${q.client_name || 'sin nombre de cliente'}, ${inicioBadgeText(badge.text)}`}
+                    onClick={(e) => setSummary({ quote: q, opener: e.currentTarget })}
+                  >
+                    <span className="dn-av" aria-hidden="true">{initials(q.client_name)}</span>
+                    <span className="dn-recent-tx">
+                      <span className="dn-recent-name" title={q.client_name || ''}>{q.client_name || 'Sin nombre de cliente'}</span>
+                      <span className="dn-recent-meta">{q.folio} · {new Date(q.created_at).toLocaleDateString('es-MX')}</span>
+                    </span>
+                    <span className={`badge ${badge.tone}`}>{inicioBadgeText(badge.text)}</span>
+                  </button>
                 </li>
               )
             })}
           </ul>
         )}
       </section>
+
+      {summary && (
+        <InicioSummary key={summary.quote.id} quote={summary.quote} opener={summary.opener} onClose={() => setSummary(null)} onChanged={refresh} />
+      )}
     </div>
   )
 }

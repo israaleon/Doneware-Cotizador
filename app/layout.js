@@ -1,6 +1,7 @@
 // app/layout.js
 import './globals.css'
 import './donnie.css'
+import './donnie-inicio.css'
 import './donnie-ajustes.css'
 import './donnie-motion.css'
 import './donnie-clientes.css'

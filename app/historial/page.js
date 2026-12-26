@@ -9,9 +9,8 @@ import { formatMoney, currencyOf } from '@/lib/currency'
 import { fillTemplate, messageTemplates, sendBlock } from '@/lib/templates'
 import { resolveQuoteLink } from '@/lib/quoteLinkClient'
 import { createLinkCache, prefetchLink, linkForSend } from '@/lib/sendLink'
-import { triggerPdfDownload, resolveQuoteDownload } from '@/lib/pdf'
-import { isFrozenReceipt, receiptPdfState } from '@/lib/receiptPdf'
-import { contractQuoteFlow } from '@/lib/quoteContracting'
+import { receiptPdfState } from '@/lib/receiptPdf'
+import { fetchQuoteRow, downloadQuoteDocument, registerAcceptance, summaryActionFor } from '@/lib/quoteActions'
 import { requestCleanup, deletedNotice } from '@/lib/quoteDelete'
 import DeleteQuoteModal from '@/components/DeleteQuoteModal'
 import PendingCleanup from '@/components/PendingCleanup'
@@ -27,11 +26,11 @@ import { QUOTE_TYPE_CARDS } from '@/lib/quoteTypes'
 import ActionMenu from '@/components/ActionMenu'
 import DonnieIcon from '@/components/DonnieIcon'
 import LinkManager from '@/components/LinkManager'
-import { defaultRpc, detectLinkCapability, canManageLink, guardedDownload } from '@/lib/linkManagement'
-import { isExpiredOffer, todayMX, EXPIRED_PDF_BLOCK_MESSAGE, EXPIRED_LINK_SHARE_WARNING } from '@/lib/quoteValidity'
+import { defaultRpc, detectLinkCapability, canManageLink } from '@/lib/linkManagement'
+import { isExpiredOffer, todayMX, EXPIRED_LINK_SHARE_WARNING } from '@/lib/quoteValidity'
 import RenewValidity from '@/components/RenewValidity'
 import QuoteSummary from '@/components/QuoteSummary'
-import { summaryKind } from '@/lib/quoteSummary'
+import { historialFiltersFrom, pendingServiceQuotes } from '@/lib/historialUrl'
 import { fiscalCompact, clientSnapshotOf } from '@/lib/fiscalDisplay'
 import {
   loadHistorialData, logHistorialFailures, createLoadTracker,
@@ -51,11 +50,26 @@ function BackToCotizador() {
 }
 // Estado del enlace del PDF (P-TOKEN): texto corto del chip por estado devuelto por lib/linkManagement.js.
 
+// useSearchParams necesita un límite de Suspense; mientras tanto se ve el mismo «Cargando…» de la carga de datos.
 export default function HistorialPage() {
+  return <Suspense fallback={<div>Cargando…</div>}><Historial /></Suspense>
+}
+
+function Historial() {
   const [quotes, setQuotes] = useState([])
   const [quotesTotal, setQuotesTotal] = useState(0) // total REAL en la base (puede ser mayor que lo cargado: PostgREST corta a 1000 filas)
-  const [restored] = useState(() => (shouldRestore() ? loadView('/historial') : null)) // «Regresar» desde un servicio: filtros y posición (lib/navReturn.js)
-  const [stateFilter, setStateFilter] = useState(restored?.stateFilter ?? 'all') // all | cotizacion | contratado | cancelado (lifecycle_status)
+  const searchParams = useSearchParams()
+  // Filtro pedido desde fuera (tarjetas del resumen de Inicio, lib/historialUrl.js): abre la lista SOLO con ese filtro.
+  const [fromUrl] = useState(() => historialFiltersFrom(searchParams))
+  // «Regresar» desde un servicio: filtros y posición (lib/navReturn.js). Con un filtro en la dirección solo se recupera la vista guardada en esa misma dirección.
+  const [restored] = useState(() => {
+    if (!shouldRestore()) return null
+    const view = loadView('/historial')
+    const linked = fromUrl.state || fromUrl.pendingServices
+    return view && (!linked || view.search === searchParams.toString()) ? view : null
+  })
+  const [stateFilter, setStateFilter] = useState(restored ? restored.stateFilter : fromUrl.state ?? 'all') // all | cotizacion | contratado | cancelado (lifecycle_status)
+  const [pendingSvc, setPendingSvc] = useState(restored ? !!restored.pendingSvc : fromUrl.pendingServices) // solo cotizaciones con servicios por agendar
   const [pageSize, setPageSize] = useState(restored?.pageSize ?? DEFAULT_PAGE_SIZE)
   const [services, setServices] = useState([]) // para saber qué cotizaciones ya tienen servicio
   const [config, setConfig] = useState(null)
@@ -124,11 +138,12 @@ export default function HistorialPage() {
   useEffect(() => { load() }, [])
   // «Regresar»: se guarda la vista (filtros + posición) y se restaura una sola vez cuando la lista ya cargó.
   const viewStateRef = useRef({})
-  useEffect(() => { viewStateRef.current = { stateFilter, pageSize, searchText, searchDate, typeFilter, quoteTypeFilter, page } })
-  useEffect(() => { saveView('/historial', { ...viewStateRef.current, scrollY: window.scrollY }) }, [stateFilter, pageSize, searchText, searchDate, typeFilter, quoteTypeFilter, page])
+  const snapshot = () => ({ ...viewStateRef.current, search: window.location.search.slice(1), scrollY: window.scrollY })
+  useEffect(() => { viewStateRef.current = { stateFilter, pendingSvc, pageSize, searchText, searchDate, typeFilter, quoteTypeFilter, page } })
+  useEffect(() => { saveView('/historial', snapshot()) }, [stateFilter, pendingSvc, pageSize, searchText, searchDate, typeFilter, quoteTypeFilter, page])
   useEffect(() => {
     let t
-    const onScroll = () => { clearTimeout(t); t = setTimeout(() => saveView('/historial', { ...viewStateRef.current, scrollY: window.scrollY }), 150) }
+    const onScroll = () => { clearTimeout(t); t = setTimeout(() => saveView('/historial', snapshot()), 150) }
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => { window.removeEventListener('scroll', onScroll); clearTimeout(t) }
   }, [])
@@ -173,31 +188,34 @@ export default function HistorialPage() {
   // no perderlo.
   const receiptsByFolio = useMemo(() => buildReceiptsByFolio(quotes), [quotes])
 
+  const pending = useMemo(() => pendingServiceQuotes(services), [services])
+  const onlyIds = pendingSvc ? pending.ids : null
+
   // Paginación (lib/historialView.js): 1) se filtra TODO lo cargado, 2) se cuenta, 3) se acota la página al rango válido, 4) se rebana. El total que se
   // muestra es el de los resultados filtrados; si lo cargado es un subconjunto de la base (quotesTotal > quotes.length) la pantalla lo avisa.
   const filtered = useMemo(
-    () => filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter, quoteType: quoteTypeFilter, now: nowTick }),
-    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter, quoteTypeFilter, nowTick]
+    () => filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter, quoteType: quoteTypeFilter, onlyIds, now: nowTick }),
+    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter, quoteTypeFilter, onlyIds, nowTick]
   )
   // Contadores de los chips = resultados que mostraría cada chip con el resto de filtros activos (nunca un conteo distinto al de la lista).
   const typeCounts = useMemo(
-    () => Object.fromEntries(TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: f.value, state: stateFilter, quoteType: quoteTypeFilter, now: nowTick }).length])),
-    [quotes, receiptsByFolio, searchText, searchDate, stateFilter, quoteTypeFilter, nowTick]
+    () => Object.fromEntries(TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: f.value, state: stateFilter, quoteType: quoteTypeFilter, onlyIds, now: nowTick }).length])),
+    [quotes, receiptsByFolio, searchText, searchDate, stateFilter, quoteTypeFilter, onlyIds, nowTick]
   )
   const stateCounts = useMemo(
-    () => Object.fromEntries(STATE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: f.value, quoteType: quoteTypeFilter, now: nowTick }).length])),
-    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, quoteTypeFilter, nowTick]
+    () => Object.fromEntries(STATE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: f.value, quoteType: quoteTypeFilter, onlyIds, now: nowTick }).length])),
+    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, quoteTypeFilter, onlyIds, nowTick]
   )
   const quoteTypeCounts = useMemo(
-    () => Object.fromEntries(QUOTE_TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter, quoteType: f.value, now: nowTick }).length])),
-    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter, nowTick]
+    () => Object.fromEntries(QUOTE_TYPE_FILTERS.map((f) => [f.value, filterRecords({ quotes, receiptsByFolio, text: searchText, date: searchDate, type: typeFilter, state: stateFilter, quoteType: f.value, onlyIds, now: nowTick }).length])),
+    [quotes, receiptsByFolio, searchText, searchDate, typeFilter, stateFilter, onlyIds, nowTick]
   )
   const totalPages = pagesFor(filtered.length, pageSize)
   const curPage = clampPage(page, totalPages)
   const pageItems = filtered.slice((curPage - 1) * pageSize, curPage * pageSize)
   const range = pageRange(curPage, pageSize, filtered.length)
   const truncated = quotesTotal > quotes.length
-  const filtersActive = !!(searchText.trim() || searchDate || typeFilter !== 'all' || stateFilter !== 'all' || quoteTypeFilter !== 'all')
+  const filtersActive = !!(searchText.trim() || searchDate || typeFilter !== 'all' || stateFilter !== 'all' || quoteTypeFilter !== 'all' || pendingSvc)
   const listTopRef = useRef(null)
   function resetView() { setExpanded({}); setViewEpoch((e) => e + 1) }
   function goToPage(n) {
@@ -207,9 +225,18 @@ export default function HistorialPage() {
   }
   function onFilter(setter) { return (value) => { resetView(); setter(value); setPage(1) } }
   const changeQuoteType = onFilter(setQuoteTypeFilter)
-  const changeSearch = onFilter(setSearchText), changeDate = onFilter(setSearchDate), changeType = onFilter(setTypeFilter), changeState = onFilter(setStateFilter)
+  const changeSearch = onFilter(setSearchText), changeDate = onFilter(setSearchDate), changeType = onFilter(setTypeFilter)
+  // Al cambiar o quitar el filtro que venía en la dirección, se limpia la dirección para que recargar no lo vuelva a poner.
+  function dropUrlFilter(...keys) {
+    const url = new URL(window.location.href)
+    if (!keys.some((k) => url.searchParams.has(k))) return
+    keys.forEach((k) => url.searchParams.delete(k))
+    window.history.replaceState(null, '', url.pathname + url.search)
+  }
+  function changeState(value) { dropUrlFilter('estado'); onFilter(setStateFilter)(value) }
+  function removePendingFilter() { dropUrlFilter('agendar'); onFilter(setPendingSvc)(false) }
   function changePageSize(n) { resetView(); setPageSize(PAGE_SIZES.includes(n) ? n : DEFAULT_PAGE_SIZE); setPage(1) }
-  function clearFilters() { resetView(); setSearchText(''); setSearchDate(''); setTypeFilter('all'); setStateFilter('all'); setQuoteTypeFilter('all'); setPage(1) }
+  function clearFilters() { dropUrlFilter('estado', 'agendar'); setPendingSvc(false); resetView(); setSearchText(''); setSearchDate(''); setTypeFilter('all'); setStateFilter('all'); setQuoteTypeFilter('all'); setPage(1) }
   if (loadState === 'loading') return <div>Cargando…</div>
   if (loadState === 'error') {
     return (
@@ -228,40 +255,16 @@ export default function HistorialPage() {
     )
   }
 
-  // P-TOKEN: antes de descargar el PDF de una versión se consulta (solo lectura, AHORA) el vínculo de ESA versión; si su enlace está revocado, fue
-  // reemplazado, es desconocido o no se pudo consultar, se explica y se pide confirmación explícita. Nunca crea, regenera ni registra nada.
   // Antes de descargar o de preparar un envío se lee la fila VIGENTE: la lista puede ser anterior a otra publicación (renovación, otra pestaña u otro equipo).
   async function freshRow(rec) {
-    try {
-      const { data, error } = await supabase.from('quotes').select('*').eq('id', rec.id).maybeSingle()
-      if (error || !data) return null
-      setQuotes((prev) => prev.map((q) => (q.id === data.id ? data : q)))
-      return data
-    } catch { return null }
+    const data = await fetchQuoteRow(rec.id)
+    if (data) setQuotes((prev) => prev.map((q) => (q.id === data.id ? data : q)))
+    return data
   }
 
-  async function downloadPdf(listed, { afterContract = false } = {}) {
-    const rec = (await freshRow(listed)) || (afterContract ? listed : null)
-    if (!rec) { alert(`No se pudo confirmar cuál es la versión vigente de ${listed.folio}; no se descargó nada. Intenta de nuevo.`); return }
-    const gd = await guardedDownload({
-      rec, rpc: defaultRpc, confirm: (m) => window.confirm(m),
-      download: async (r) => {
-        const result = await resolveQuoteDownload(r, config)
-        if (!result.ok) {
-          // Recibo con datos congelados: que quede claro que lo que falló es su PDF, no la contratación.
-          // Fallo de logo sin recuperación: el aviso va solo, igual tras contratar que al descargar, y no invita a reintentar.
-          if (result.review) alert(result.message)
-          else if (afterContract) alert(`La aceptación quedó registrada y el recibo ${r.folio} ya existe. No la registres de nuevo.\n\nSu PDF todavía no está listo: ${result.message}\n\nReinténtalo con «Descargar PDF» en ese recibo.`)
-          else alert(isFrozenReceipt(r) ? `${result.message}\n\nEl recibo ${r.folio} sigue registrado.` : result.message)
-          return result
-        }
-        triggerPdfDownload(result.blob, result.filename)
-        // PDF confirmado: se refleja en la lista sin recargarla.
-        if (result.receiptPdfPath) setQuotes((prev) => prev.map((q) => (q.id === r.id ? { ...q, receipt_pdf_path: result.receiptPdfPath } : q)))
-        return result
-      },
-    })
-    if (gd && gd.status === 'blocked_expired') alert(EXPIRED_PDF_BLOCK_MESSAGE)
+  // Descarga y aceptación viven en lib/quoteActions.js (las usa también el resumen abierto desde Inicio).
+  function downloadPdf(listed, { afterContract = false } = {}) {
+    return downloadQuoteDocument({ listed, config, afterContract, freshRow, onReceiptPath: (id, path) => setQuotes((prev) => prev.map((q) => (q.id === id ? { ...q, receipt_pdf_path: path } : q))) })
   }
 
   // ---------- Correo: manual (adjuntar tú mismo). Ya NO descarga el PDF de
@@ -336,38 +339,15 @@ export default function HistorialPage() {
     window.open(`https://wa.me/52${digits}?text=${encodeURIComponent(text)}`, '_blank')
   }
 
-  // Fase 6.6B — contratar es ahora una única operación atómica en DB
-  // (contract_quote, Fase 6.6A). El único trabajo que sigue haciendo el
-  // cliente es lo que la RPC no puede hacer por sí misma: asegurar el PDF en
-  // Storage ANTES de llamarla (Postgres no puede verificar bytes en
-  // Storage). Nunca se reconstruye la transición escribiendo varias tablas
-  // desde JS — eso quedaría fuera de la transacción y podría dejar estados
-  // parciales, que es exactamente lo que la RPC existe para impedir.
   async function contractQuote(src) {
-    // Fase 6.7C-1.1 — el camino (revisión 6.7 / legacy 6.6) se decide dentro de
-    // contractQuoteFlow con la fila FRESCA de la DB, no con `src` (el listado
-    // puede estar viejo): solo se le pasa el id. Ver lib/quoteContracting.js.
     setContractingId(src.id)
-    const result = await contractQuoteFlow(src.id)
-    setContractingId(null)
-    if (!result.ok) {
-      // Fallo/aborto: la contratación NO se confirmó — el estado anterior
-      // permanece intacto en DB, nada que revertir. Si el estado real ya es
-      // otro (contratada/cancelada/inexistente) se refresca el listado.
-      alert(result.message)
-      if (result.reload) await load()
-      return
-    }
-    const data = result.data
-    await load({ afterAction: true })
-    // already_contracted=true (reintento/doble clic detectado por la propia
-    // RPC) no trae receipt_folio — no es un error, es el resultado idempotente
-    // esperado; no hay nada nuevo que descargar.
-    if (!data.already_contracted && data.receipt_folio) {
-      const { data: recRow } = await supabase.from('quotes').select('*').eq('folio', data.receipt_folio).single()
-      if (recRow) await downloadPdf(recRow, { afterContract: true }) // primera vez que existe este recibo
-      else alert(`La aceptación quedó registrada y se creó el recibo ${data.receipt_folio}, pero no se pudo abrir para preparar su PDF. No la registres de nuevo: descárgalo después desde ese recibo.`)
-    }
+    await registerAcceptance({
+      quoteId: src.id,
+      onSettled: () => setContractingId(null),
+      reload: () => load(),
+      reloadAfterAction: () => load({ afterAction: true }),
+      download: downloadPdf,
+    })
   }
 
   // Fase 6.6B — cancelar una contratación. DB (cancel_quote_contract) es la
@@ -456,19 +436,14 @@ export default function HistorialPage() {
     if (key === 'accept') return contractQuote(q)
     if (key === 'cancel') return cancelContract(q)
     if (key === 'delete') return deleteRecord(q)
-    if (key === 'service' && serviceView) { setOrigin('/historial'); saveView('/historial', { ...viewStateRef.current, scrollY: window.scrollY }); return router.push(serviceActionHref(serviceView.action)) }
+    if (key === 'service' && serviceView) { setOrigin('/historial'); saveView('/historial', snapshot()); return router.push(serviceActionHref(serviceView.action)) }
     return undefined
   }
   const ACTION_ICON = { accept: 'check', service: 'calendar' }
 
   // ---------- Resumen: misma acción principal que la fila (recordActions) y mismos manejadores (runAction) ----------
   function summaryAction(row, rowServices) {
-    const serviceView = resolveQuoteServiceView(row, rowServices)
-    const primary = recordActions({ q: row, serviceView, now: nowTick }).primary
-    // Nunca publicada (vigente o vencida): en el resumen se ofrece editar para publicarla, no aceptar ni renovar una publicación que no existe.
-    // Los registros antiguos (summaryKind 'legacy') y la fila conservan sus reglas.
-    if ((primary?.key === 'accept' || primary?.key === 'renew') && summaryKind(row) === 'unpublished') return { key: 'edit', label: 'Editar cotización' }
-    return primary
+    return summaryActionFor(row, rowServices, nowTick)
   }
   // → true si el resumen debe volver a leer el estado.
   async function runSummaryAction(action, row, rowServices) {
@@ -666,6 +641,14 @@ export default function HistorialPage() {
           </div>
         </div>
       </section>
+
+      {pendingSvc && (
+        <p className="dn-h-only" role="status" data-testid="h-pending-filter">
+          <DonnieIcon name="calendar" />
+          <span><b>Servicios por agendar:</b> {pending.count === 0 ? 'no hay servicios pendientes' : `${pending.count} servicio${pending.count === 1 ? '' : 's'} en ${pending.ids.size} cotizaci${pending.ids.size === 1 ? 'ón' : 'ones'}`}.</span>
+          <button type="button" className="dn-h-btn dn-h-sm" data-testid="h-pending-remove" onClick={removePendingFilter}><DonnieIcon name="close" />Quitar filtro</button>
+        </p>
+      )}
 
       {truncated && (
         <p className="dn-h-notice" role="status" data-testid="hist-truncated">
