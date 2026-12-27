@@ -206,7 +206,8 @@ function Body({ data, draft, now }) {
 // quoteId/folio/type: lo que ya sabe la lista (para el encabezado mientras carga).
 // actionFor(row, services) → acción principal { key, label, tone } o null · onAction(action, row, services) → Promise|void (manejadores de siempre).
 // onData(row, services): la lectura fresca, para que la lista no quede atrasada · opener: elemento que abrió el resumen.
-export default function QuoteSummary({ quoteId, folio, quoteType, clientName, now, actionFor, onAction, onData, onMissing, onClose, opener }) {
+// moreActions: dónde están las demás acciones, vistas desde la pantalla que abre el resumen (por omisión, el «⋯» de la fila de «Mis cotizaciones»).
+export default function QuoteSummary({ quoteId, folio, quoteType, clientName, now, actionFor, onAction, onData, onMissing, onClose, opener, moreActions = 'en «⋯»' }) {
   const [data, setData] = useState({ state: 'loading' })
   const [draft, setDraft] = useState({ state: 'loading' })
   const [tick, setTick] = useState(0)
@@ -317,7 +318,7 @@ export default function QuoteSummary({ quoteId, folio, quoteType, clientName, no
         </div>
 
         <footer className="dn-s-foot">
-          {data.state === 'ready' && !action && <p className="dn-s-muted" data-testid="s-noaction">No hay una acción principal para este estado. Las demás acciones están en «⋯».</p>}
+          {data.state === 'ready' && !action && <p className="dn-s-muted" data-testid="s-noaction">No hay una acción principal para este estado. Las demás acciones están {moreActions}.</p>}
           {data.state === 'ready' && action && action.key === 'edit' && <p className="dn-s-muted" data-testid="s-unpublished-action">Sin publicar: debe publicarse antes de registrar su aceptación.</p>}
           <div className="dn-s-actions">
             <button type="button" className="dn-h-btn" disabled={acting} onClick={onClose}>Cerrar</button>

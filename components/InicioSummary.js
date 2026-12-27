@@ -56,6 +56,7 @@ export default function InicioSummary({ quote, opener, onClose, onChanged }) {
       onData={(row) => { if (row.lifecycle_status !== listedRef.current.lifecycle_status || row.client_name !== listedRef.current.client_name) { listedRef.current = row; onChanged() } }}
       onMissing={onChanged}
       onClose={onClose}
+      moreActions="en el menú «⋯» de esta cotización, en «Mis cotizaciones»"
     />
   )
 }
