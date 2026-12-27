@@ -3,6 +3,8 @@
 // empieza ROW_STEP ms después. Es mejora progresiva: sin IntersectionObserver o con «reducir movimiento» no se marca nada y todo se ve desde el principio.
 // Solo toca atributos de presentación (`data-rv`, `--rv-d`; estilos en app/donnie-motion.css); no cambia datos ni estado de React, así que las pantallas no
 // necesitan código propio. Al recibir el foco del teclado, un elemento aún oculto se muestra de inmediato.
+// Dentro de un contenedor con `data-rv-replay` (Mi negocio) la aparición se repite al volver a entrar, bajando o subiendo: solo se reinicia cuando la
+// tarjeta salió por completo de la pantalla y reaparece cuando ya asoma 24 px, así nunca parpadea mientras está a la vista.
 'use client'
 import { useLayoutEffect } from 'react'
 
@@ -13,6 +15,7 @@ export const REVEAL_SELECTOR = [
   '.dn-card', '.panel', // tarjetas de sección (Borradores, detalle de cliente y de servicio, Ajustes, ARCO…)
   '.dn-h-row', '.dn-d-row', '.dn-c-row', '.dn-k-row', '.dn-cd-q', '.dn-cd-item', '.datatable tbody tr', // registros
   '.dn-a-card', '.dn-a-pick', // Agenda de servicios
+  '.dn-n-row', // detalle de Mi negocio
 ].join(', ')
 
 export default function DonnieReveal() {
@@ -20,18 +23,36 @@ export default function DonnieReveal() {
     if (typeof IntersectionObserver === 'undefined' || typeof MutationObserver === 'undefined') return undefined
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
 
-    const io = new IntersectionObserver((entries) => {
+    // Sentido del último desplazamiento. Solo lo usa la aparición repetida (Mi negocio): al subir, la tarjeta entra desde arriba y primero la más cercana a lo
+    // que ya se ve. En las demás pantallas el orden es siempre de arriba abajo.
+    let upward = false
+    let lastY = window.scrollY
+    const onScroll = () => { if (window.scrollY !== lastY) { upward = window.scrollY < lastY; lastY = window.scrollY } }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    const enter = (entries, observer) => {
+      const backwards = upward && observer === again
       const seen = entries.filter((e) => e.isIntersecting && e.target.getAttribute('data-rv') === '0')
-        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-      let row = -1, rowTop = -Infinity
+      seen.sort((a, b) => (backwards ? -1 : 1) * (a.boundingClientRect.top - b.boundingClientRect.top))
+      let row = -1, rowTop = null
       for (const e of seen) {
-        if (e.boundingClientRect.top - rowTop > 8) { row += 1; rowTop = e.boundingClientRect.top } // nuevo renglón visual
+        if (rowTop === null || Math.abs(e.boundingClientRect.top - rowTop) > 8) { row += 1; rowTop = e.boundingClientRect.top } // nuevo renglón visual
+        if (replays(e.target)) e.target.setAttribute('data-rv-from', upward ? 'top' : 'bottom')
         reveal(e.target, row * ROW_STEP_MS)
       }
+    }
+    const io = new IntersectionObserver(enter, { threshold: 0 })
+    const again = new IntersectionObserver(enter, { threshold: 0, rootMargin: '-24px 0px' })
+    const left = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting || !['1', 'done'].includes(e.target.getAttribute('data-rv'))) continue
+        e.target.setAttribute('data-rv', '0')
+        e.target.style.removeProperty('--rv-d')
+      }
     }, { threshold: 0 })
+    const replays = (el) => !!el.closest('[data-rv-replay]')
 
     function reveal(el, delay) {
-      io.unobserve(el)
+      if (!replays(el)) io.unobserve(el)
       if (el.getAttribute('data-rv') !== '0') return
       el.style.setProperty('--rv-d', `${delay}ms`)
       el.setAttribute('data-rv', '1')
@@ -40,7 +61,7 @@ export default function DonnieReveal() {
     function watch(el) {
       if (el.hasAttribute('data-rv') || !el.closest('.dn-shell .main') || el.closest('[role="dialog"], [role="alertdialog"]')) return
       el.setAttribute('data-rv', '0')
-      io.observe(el)
+      if (replays(el)) { again.observe(el); left.observe(el) } else io.observe(el)
     }
     function scan(node) {
       if (node.matches(REVEAL_SELECTOR)) watch(node)
@@ -58,7 +79,7 @@ export default function DonnieReveal() {
     }
     // Terminada la aparición se quita la animación: mover el nodo o volver a mostrarlo no la repite.
     const onEnd = (e) => {
-      if (e.animationName !== 'dn-rv' || e.target.getAttribute('data-rv') !== '1') return
+      if (!['dn-rv', 'dn-rv-down'].includes(e.animationName) || e.target.getAttribute('data-rv') !== '1') return
       e.target.setAttribute('data-rv', 'done')
       e.target.style.removeProperty('--rv-d')
     }
@@ -68,6 +89,9 @@ export default function DonnieReveal() {
     return () => {
       mo.disconnect()
       io.disconnect()
+      again.disconnect()
+      left.disconnect()
+      window.removeEventListener('scroll', onScroll)
       document.removeEventListener('focusin', onFocus)
       document.removeEventListener('animationend', onEnd, true)
       document.querySelectorAll('[data-rv="0"]').forEach((el) => el.removeAttribute('data-rv'))

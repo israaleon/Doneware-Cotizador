@@ -3,6 +3,7 @@
 // sistema no hay nada que pausar: todo queda quieto y los pasos de la demostración se recorren a mano.
 'use client'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import Link from 'next/link'
 import { moduleById } from '@/lib/donnieNav'
 import { announceSoon } from './DonnieToast'
 import { useDonnieDot } from './useDonnieDot'
@@ -52,12 +53,16 @@ export default function DonnieHero() {
         <div className="dn-hero-brand"><span className="dn-eyebrow">Bienvenido a</span><HeroLogo playing={playing} /></div>
         <h1 id="dn-h1">Nunca fue tan fácil gestionar tu negocio</h1>
         <p>Cotiza, da seguimiento a tus clientes y agenda tus servicios desde un solo lugar.</p>
-        <div className="dn-hero-soon" role="group" aria-label="Próximos módulos principales">
-          {['mi-negocio', 'operaciones'].map(moduleById).map((m) => (
+        <div className="dn-hero-soon" role="group" aria-label="Módulos principales">
+          {['mi-negocio', 'operaciones'].map(moduleById).map((m) => (m.state === 'ok' ? (
+            <Link key={m.id} href={m.href} className="dn-hbtn dn-hbtn-go">
+              <DonnieIcon name={m.icon} /><span>{m.label}<small>Ver tablero</small></span>
+            </Link>
+          ) : (
             <button key={m.id} type="button" className="dn-hbtn" aria-disabled="true" aria-label={`${m.label}, próximamente`} onClick={() => announceSoon(m.label)}>
               <DonnieIcon name={m.icon} /><span>{m.label}<small>Próximamente</small></span>
             </button>
-          ))}
+          )))}
         </div>
         {!reduced && (
           <button type="button" className="dn-hero-pause" aria-pressed={paused} data-testid="hero-pause" onClick={() => setPaused((p) => !p)}>

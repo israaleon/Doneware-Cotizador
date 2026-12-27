@@ -78,7 +78,7 @@ export const SCENES = [
     ),
   },
   {
-    id: 'negocio', title: 'Tu negocio de un vistazo', icon: 'chart', soon: true,
+    id: 'negocio', title: 'Tu negocio de un vistazo', icon: 'chart',
     text: 'Mi negocio: un tablero con tus indicadores principales.',
     body: (
       <>

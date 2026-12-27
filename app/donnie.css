@@ -105,6 +105,8 @@
 .dn-hero p{ margin:0; color:#C9D1DC; max-width:520px; font-size:15.5px; }
 .dn-hero-soon{ display:flex; gap:10px; flex-wrap:wrap; }
 .dn-hbtn{ display:flex; align-items:center; gap:10px; min-height:52px; padding:8px 20px 8px 14px; border-radius:999px; border:1.5px dashed rgba(255,255,255,.45); background:rgba(14,17,22,.55); color:#fff; font-weight:700; font-size:14.5px; text-align:left; cursor:default; font-family:inherit; }
+.dn-hbtn-go{ border-style:solid; cursor:pointer; text-decoration:none; }
+.dn-hbtn-go:hover{ border-color:#fff; }
 .dn-hbtn small{ display:block; font-size:11px; font-weight:700; color:#FFD2A6; letter-spacing:.3px; margin-top:1px; }
 .dn-hbtn .dn-ic{ width:22px; height:22px; flex:0 0 22px; }
 .dn-section{ margin-top:26px; }
@@ -254,7 +256,7 @@
    Prefijo dn-h-* (página) y dn-amenu* (menú «⋯», que se pinta en document.body: por eso no usa las variables de .dn-shell). */
 .dn-hist{ max-width:1320px; }
 /* Colores de estado verde y rojo: los usa la página y también la ventana de resumen (.dn-s), que se abre además desde Inicio, fuera de .dn-hist. */
-.dn-hist, .dn-s{ --h-green-soft:#DDF4EA; --h-green-ink:#0B6B4D; --h-red-soft:#FDE7E4; --h-red-ink:#A61F14; }
+.dn-hist, .dn-s, .dn-neg{ --h-green-soft:#DDF4EA; --h-green-ink:#0B6B4D; --h-red-soft:#FDE7E4; --h-red-ink:#A61F14; }
 .dn-h-head{ display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin:2px 2px 18px; }
 .dn-h-head h1{ font-size:30px; letter-spacing:-.8px; margin:0; }
 .dn-h-head p{ margin:4px 0 0; color:var(--dn-muted); }

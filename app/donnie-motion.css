@@ -54,6 +54,9 @@
 @keyframes dn-rv{ from{ opacity:0; translate:0 14px; } to{ translate:0 0; } }
 .dn-shell [data-rv="0"]{ opacity:0 !important; }
 .dn-shell [data-rv="1"]{ animation:dn-rv .36s cubic-bezier(.2,.7,.2,1) var(--rv-d, 0ms) backwards !important; }
+/* Al subir (solo donde la aparición se repite) entra desde arriba. */
+@keyframes dn-rv-down{ from{ opacity:0; translate:0 -14px; } to{ translate:0 0; } }
+.dn-shell [data-rv="1"][data-rv-from="top"]{ animation-name:dn-rv-down !important; }
 @media (prefers-reduced-motion:reduce){
   .dn-shell [data-rv="0"]{ opacity:1 !important; }
   .dn-shell [data-rv="1"]{ animation:none !important; }

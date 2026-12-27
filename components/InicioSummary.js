@@ -19,8 +19,9 @@ async function readConfig() {
   } catch { return null }
 }
 
-// quote = fila de la lista de Inicio · opener = botón que abrió (recupera el foco al cerrar) · onChanged() vuelve a leer Inicio.
-export default function InicioSummary({ quote, opener, onClose, onChanged }) {
+// También lo usa «Mi negocio» (returnTo = su dirección con filtros).
+// quote = fila de la lista · opener = botón que abrió (recupera el foco al cerrar) · onChanged() vuelve a leer la pantalla.
+export default function InicioSummary({ quote, opener, onClose, onChanged, returnTo = '/' }) {
   const router = useRouter()
   const [renewing, setRenewing] = useState(null) // { rec, config } mientras la ventana de renovación sustituye al resumen
   const [now, setNow] = useState(() => Date.now())
@@ -29,7 +30,7 @@ export default function InicioSummary({ quote, opener, onClose, onChanged }) {
 
   async function onAction(action, row, services) {
     if (action.key === 'edit') { router.push(`/cotizar?edit=${row.id}`); return false }
-    if (action.key === 'service') { setOrigin('/'); router.push(serviceActionHref(resolveQuoteServiceView(row, services).action)); return false }
+    if (action.key === 'service') { setOrigin(returnTo); router.push(serviceActionHref(resolveQuoteServiceView(row, services).action)); return false }
     const config = await readConfig()
     if (!config) { alert(CONFIG_ERROR); return false }
     if (action.key === 'renew') { setRenewing({ rec: row, config }); return false }
